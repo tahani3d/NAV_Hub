@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.navhud.engine.NavigationCommandManager
 import com.navhud.engine.SourceType
+import com.navhud.engine.TextAnalyzer
 import java.util.concurrent.ConcurrentHashMap
 
 /** Process-wide runtime flags shared by the services and activities. */
@@ -22,6 +23,8 @@ object Monitor {
     @Volatile var activeNavPkg: String? = null
 
     @Volatile var speedLimitKmh: Int? = null
+    @Volatile var currentSpeedKmh: Int? = null
+    @Volatile var roadName: String? = null
     @Volatile var hazardLabel: String? = null
     @Volatile var hazardType: String? = null
     @Volatile var hazardEventId: Long = 0L
@@ -48,11 +51,18 @@ object Monitor {
         }.lowercase(java.util.Locale.ROOT)
 
         val speedPattern = Regex(
-            "(?:حداکثر\\s*سرعت|سرعت\\s*مجاز|محدودیت\\s*سرعت|speed\\s*limit|max(?:imum)?\\s*speed)\\D{0,16}(\\d{1,3})",
+            "(?:حداکثر\\s*سرعت|سرعت\\s*مجاز|محدودیت\\s*سرعت|speed\\s*limit|max(?:imum)?\\s*speed|limit)\\D{0,20}(\\d{1,3})",
+            RegexOption.IGNORE_CASE
+        )
+        val speedWithUnitPattern = Regex(
+            "(\\d{1,3})\\s*(?:km/?h|kmh|کیلومتر\\s*بر\\s*ساعت)",
             RegexOption.IGNORE_CASE
         )
         val speed = speedPattern.find(normalized)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: speedWithUnitPattern.find(normalized)?.groupValues?.getOrNull(1)?.toIntOrNull()
         if (speed != null && speed in 10..200) speedLimitKmh = speed
+
+        TextAnalyzer.extractRoadName(lines)?.let { roadName = it }
 
         val hazards = listOf(
             Triple("police", "پلیس", listOf("پلیس", "کنترل پلیس", "police", "police control")),
