@@ -2,6 +2,7 @@ package com.navhud.sources
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
@@ -14,20 +15,26 @@ class NavAccessibilityService : AccessibilityService() {
     private var lastScan = 0L
     private var lastSignature = ""
     private var lastSubmit = 0L
+    private var lastNoTextLog = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-
         try {
             val info = serviceInfo
-            info.packageNames = KnownNavApps.PACKAGES.toTypedArray()
+            // A null package filter lets Android deliver events from new Balad variants.
+            info.packageNames = null
+            info.eventTypes = AccessibilityEvent.TYPE_ALL_MASK
+            info.notificationTimeout = 35
+            info.flags = info.flags or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             serviceInfo = info
         } catch (e: Exception) {
-            Log.e("NavHUD", "Could not apply navigation package filter", e)
+            Log.e("NavHUD", "Could not configure accessibility service", e)
         }
-
         Monitor.accessibilityConnected = true
-        Log.d("NavHUD", "Accessibility service connected")
+        Log.d("NavHUD", "Accessibility service connected with dynamic app detection")
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -39,137 +46,111 @@ class NavAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-
         if (!Monitor.active || event == null) return
 
-        val packageName = event.packageName?.toString() ?: return
-
+        var packageName = event.packageName?.toString()
+        if (packageName.isNullOrEmpty()) {
+            packageName = try { event.source?.packageName?.toString() } catch (_: Exception) { null }
+        }
         if (!KnownNavApps.isNav(packageName)) return
 
-        val type = event.eventType
-
-        if (
-            type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
-            type != AccessibilityEvent.TYPE_VIEW_SCROLLED &&
-            type != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED &&
-            type != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
-        ) {
-            return
-        }
-
         val now = SystemClock.uptimeMillis()
-
-        if (now - lastScan < 80) return
-
+        if (now - lastScan < 45) return
         lastScan = now
 
-        scanPackage(packageName, event)
+        Monitor.activeNavPkg = packageName
+        scanPackage(packageName!!, event)
+    }
+
+    private fun addEventText(event: AccessibilityEvent, lines: MutableList<String>) {
+        try {
+            event.text?.forEach { value ->
+                val text = value?.toString()?.trim()
+                if (!text.isNullOrEmpty() && text.length < 300) lines.add(text)
+            }
+        } catch (_: Exception) {
+        }
+
+        try {
+            val description = event.contentDescription?.toString()?.trim()
+            if (!description.isNullOrEmpty()) lines.add(description)
+        } catch (_: Exception) {
+        }
+
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                val before = event.beforeText?.toString()?.trim()
+                if (!before.isNullOrEmpty()) lines.add(before)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun findEventRoot(
         event: AccessibilityEvent,
         packageName: String
     ): AccessibilityNodeInfo? {
-
-        var node = try {
-            event.source
-        } catch (e: Exception) {
-            null
-        } ?: return null
-
-        if (node.packageName?.toString() != packageName) return null
+        var node = try { event.source } catch (_: Exception) { null } ?: return null
+        if (node.packageName?.toString() != packageName) return node
 
         var depth = 0
-
-        while (depth < 40) {
-
-            val parent = try {
-                node.parent
-            } catch (e: Exception) {
-                null
-            } ?: break
-
-            if (parent.packageName?.toString() != packageName) {
-                break
-            }
-
+        while (depth < 45) {
+            val parent = try { node.parent } catch (_: Exception) { null } ?: break
+            if (parent.packageName?.toString() != packageName) break
             node = parent
             depth++
         }
-
         return node
     }
 
-    private fun scanPackage(
-        packageName: String,
-        event: AccessibilityEvent
-    ) {
+    private fun scanPackage(packageName: String, event: AccessibilityEvent) {
+        val lines = ArrayList<String>()
+        addEventText(event, lines)
 
         val roots = ArrayList<AccessibilityNodeInfo>()
-
-        findEventRoot(event, packageName)?.let {
-            roots.add(it)
-        }
+        findEventRoot(event, packageName)?.let { roots.add(it) }
 
         try {
-
             val activeRoot = rootInActiveWindow
-
-            if (
-                activeRoot != null &&
-                activeRoot.packageName?.toString() == packageName &&
-                roots.none { it == activeRoot }
-            ) {
+            if (activeRoot != null && KnownNavApps.isNav(activeRoot.packageName?.toString())) {
                 roots.add(activeRoot)
             }
-
         } catch (e: Exception) {
-            Log.e("NavHUD", "Active window scan failed", e)
+            Log.d("NavHUD", "Active window scan failed: " + e.message)
         }
 
         try {
-
             for (window in windows) {
-
-                val root = try {
-                    window.root
-                } catch (e: Exception) {
-                    null
-                }
-
-                if (
-                    root != null &&
-                    root.packageName?.toString() == packageName &&
-                    roots.none { it == root }
-                ) {
-                    roots.add(root)
-                }
+                val root = try { window.root } catch (_: Exception) { null }
+                val rootPackage = root?.packageName?.toString()
+                if (root != null && KnownNavApps.isNav(rootPackage)) roots.add(root)
             }
-
         } catch (e: Exception) {
-            Log.e("NavHUD", "Window scan failed", e)
+            Log.d("NavHUD", "Window scan failed: " + e.message)
         }
-
-        if (roots.isEmpty()) {
-            Log.d("NavHUD", "No accessible window for " + packageName)
-            return
-        }
-
-        val lines = ArrayList<String>()
 
         for (root in roots) {
-            lines.addAll(
-                AdapterRegistry.extract(packageName, root)
-            )
+            try {
+                lines.addAll(AdapterRegistry.extract(packageName, root))
+                val rootPackage = root.packageName?.toString()
+                if (rootPackage != null && rootPackage != packageName) {
+                    lines.addAll(AdapterRegistry.extract(rootPackage, root))
+                }
+            } catch (_: Exception) {
+            }
         }
 
-        if (lines.isEmpty()) {
-            Log.d("NavHUD", "No readable text from " + packageName)
+        val uniqueLines = lines.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val parsed = TextAnalyzer.analyze(uniqueLines)
+        if (parsed == null) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastNoTextLog > 3000) {
+                lastNoTextLog = now
+                Log.d("NavHUD", "Balad/map event received from " + packageName +
+                    ", readable strings=" + uniqueLines.size)
+            }
             return
         }
-
-        val parsed = TextAnalyzer.analyze(lines) ?: return
 
         val signature = listOf(
             parsed.command?.name ?: "",
@@ -180,25 +161,12 @@ class NavAccessibilityService : AccessibilityService() {
         ).joinToString("|")
 
         val now = System.currentTimeMillis()
-
-        if (
-            signature == lastSignature &&
-            now - lastSubmit < 500
-        ) {
-            return
-        }
+        if (signature == lastSignature && now - lastSubmit < 350) return
 
         lastSignature = signature
         lastSubmit = now
 
-        Monitor.activeNavPkg = packageName
-
-        Log.d(
-            "NavHUD",
-            "Navigation command received from " + packageName +
-                ": " + signature
-        )
-
+        Log.d("NavHUD", "Navigation data from " + packageName + ": " + signature)
         NavigationCommandManager.submit(
             NavResult(
                 command = parsed.command,
