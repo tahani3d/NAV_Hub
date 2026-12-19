@@ -131,11 +131,11 @@ class HudView(context: Context) : View(context) {
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         textPaint.color = Color.rgb(255, 145, 0)
-        var size = minOf(width, height) * if (navigationMode) 0.058f else 0.052f
+        var size = minOf(width, height) * if (navigationMode) 0.078f else 0.075f
         textPaint.textSize = size
         val display = label.take(42)
         val maxWidth = width * 0.90f
-        while (textPaint.measureText(display) > maxWidth && size > minOf(width, height) * 0.034f) {
+        while (textPaint.measureText(display) > maxWidth && size > minOf(width, height) * 0.042f) {
             size *= 0.92f
             textPaint.textSize = size
         }
