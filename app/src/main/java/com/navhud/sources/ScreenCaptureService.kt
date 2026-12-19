@@ -120,7 +120,8 @@ class ScreenCaptureService : Service() {
     private fun submit(p: Parsed, ts: Long, hb: Boolean) {
         NavigationCommandManager.submit(
             NavResult(p.command, p.status, p.distanceM, SourceType.OCR, Monitor.activeNavPkg, ts,
-                p.confidence, roundDir = p.roundDir, exitNumber = p.exitNumber, heartbeat = hb)
+                p.confidence, roundDir = p.roundDir, exitNumber = p.exitNumber, heartbeat = hb,
+                roadName = p.roadName, heading = p.heading)
         )
     }
 
