@@ -53,11 +53,14 @@ object PhraseDictionary {
 
     // ---- status phrases -------------------------------------------------------------------
     private val ENDED = rx(
-        "you have arrived|you've arrived|you.ve arrived|arrived at|navigation (has )?(ended|stopped|finished)|route (ended|finished|complete)|end navigation|stop navigation|" +
-        "مسیریابی (پایان|متوقف|تمام)|مسیریابی متوقف شد|مسیریابی پایان یافت|ناوبری متوقف شد|به مقصد رسید|به مقصد رسیده اید|شما به مقصد رسیدید|پایان مسیر|وصلت|لقد وصلت|انتهت الملاحه|انتهى التوجيه|" +
+        "you have arrived|you've arrived|you.ve arrived|arrived at|navigation (has )?(ended|finished)|route (ended|finished|complete)|" +
+        "به مقصد رسید|به مقصد رسیده اید|شما به مقصد رسیدید|پایان مسیر|وصلت|لقد وصلت|انتهت الملاحه|انتهى التوجيه|" +
         "vardınız|vardiniz|navigasyon (sona erdi|durduruldu|bitti)|rota tamamlandı|" +
         "вы прибыли|навигация (завершена|остановлена)|маршрут завершен|" +
         "çatdınız|catdiniz|naviqasiya (dayandırıldı|bitdi|başa çatdı)"
+    )
+    private val STOPPED = rx(
+        "navigation (has )?stopped|navigation cancelled|route cancelled|مسیریابی متوقف شد|ناوبری متوقف شد|مسیریابی لغو شد|مسیریابی را متوقف کردید"
     )
     private val GPS_NAME = rx("gps|جی ?پی ?اس|جي بي اس")
     private val GPS_WORD = rx(
@@ -148,6 +151,7 @@ object PhraseDictionary {
         val dist = extractDistance(t)
 
         if (ENDED.containsMatchIn(t)) return Parsed(status = NavStatus.ENDED, confidence = 0.85f)
+        if (STOPPED.containsMatchIn(t)) return Parsed(status = NavStatus.APP_CLOSED, confidence = 0.85f)
         if (GPS_NAME.containsMatchIn(t) && GPS_WORD.containsMatchIn(t)) return Parsed(status = NavStatus.GPS_LOST, confidence = 0.8f)
         if (REROUTE.containsMatchIn(t)) return Parsed(status = NavStatus.NO_INSTRUCTION, confidence = 0.7f)
 
