@@ -32,7 +32,12 @@ object KnownNavApps {
     }
 
     fun isNav(pkg: String?): Boolean {
-        return pkg != null && PACKAGES.contains(pkg)
+        if (isExcluded(pkg)) return false
+        val value = pkg!!.toLowerCase(java.util.Locale.ROOT)
+        return PACKAGES.contains(value) ||
+            value.contains("balad") ||
+            value.contains("neshan") ||
+            value.contains("rajman")
     }
 }
 
@@ -52,95 +57,45 @@ object AdapterRegistry {
         pkg: String,
         root: AccessibilityNodeInfo
     ): List<String> {
-
         val adapter = adapters[pkg]
-
-        return if (adapter != null) {
-            adapter(root)
-        } else {
-            generic(root)
-        }
+        return if (adapter != null) adapter(root) else generic(root)
     }
 
     fun generic(
         root: AccessibilityNodeInfo
     ): List<String> {
-
         val output = ArrayList<String>()
         val budget = intArrayOf(0)
 
-        fun walk(
-            node: AccessibilityNodeInfo?,
-            depth: Int
-        ) {
+        fun add(value: CharSequence?) {
+            val text = value?.toString()?.trim()
+            if (!text.isNullOrEmpty() && text.length < 300) {
+                output.add(text)
+            }
+        }
 
-            if (node == null) return
-            if (depth > 35) return
-            if (budget[0] >= 800) return
-
+        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 45 || budget[0] >= 1800) return
             budget[0]++
 
             try {
+                add(node.text)
+                add(node.contentDescription)
 
-                val text = node.text?.toString()?.trim()
-
-                if (!text.isNullOrEmpty() && text.length < 250) {
-                    output.add(text)
-                }
-
-                val description =
-                    node.contentDescription?.toString()?.trim()
-
-                if (
-                    !description.isNullOrEmpty() &&
-                    description.length < 250
-                ) {
-                    output.add(description)
-                }
-
-                val hint = if (android.os.Build.VERSION.SDK_INT >= 26) {
-                    node.hintText?.toString()?.trim()
-                } else {
-                    null
-                }
-
-                if (!hint.isNullOrEmpty() && hint.length < 250) {
-                    output.add(hint)
-                }
-
-                if (android.os.Build.VERSION.SDK_INT >= 28) {
-                    val paneTitle = node.paneTitle?.toString()?.trim()
-                    if (!paneTitle.isNullOrEmpty() && paneTitle.length < 250) {
-                        output.add(paneTitle)
-                    }
-                }
-
-                if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    val state = node.stateDescription?.toString()?.trim()
-                    if (!state.isNullOrEmpty() && state.length < 250) {
-                        output.add(state)
-                    }
-                }
+                if (android.os.Build.VERSION.SDK_INT >= 26) add(node.hintText)
+                if (android.os.Build.VERSION.SDK_INT >= 28) add(node.paneTitle)
+                if (android.os.Build.VERSION.SDK_INT >= 30) add(node.stateDescription)
 
                 for (i in 0 until node.childCount) {
-
-                    if (budget[0] >= 800) break
-
-                    val child = try {
-                        node.getChild(i)
-                    } catch (e: Exception) {
-                        null
-                    }
-
+                    if (budget[0] >= 1800) break
+                    val child = try { node.getChild(i) } catch (_: Exception) { null }
                     walk(child, depth + 1)
                 }
-
-            } catch (e: Exception) {
+            } catch (_: Exception) {
             }
         }
 
         walk(root, 0)
-
         return output.distinct()
     }
 }
