@@ -35,7 +35,9 @@ data class NavResult(
     val sessionId: String? = null,
     val roundDir: RoundDir = RoundDir.UNKNOWN,
     val exitNumber: Int? = null,
-    val heartbeat: Boolean = false
+    val heartbeat: Boolean = false,
+    val roadName: String? = null,
+    val heading: String? = null
 ) {
     /** Validity status, filled in by the engine after the decision. */
     var decision: Decision? = null
@@ -48,7 +50,9 @@ data class HudFrame(
     val exitNumber: Int? = null,
     val distanceM: Int? = null,
     val flashing: Boolean = false,
-    val status: NavStatus = NavStatus.NO_INSTRUCTION
+    val status: NavStatus = NavStatus.NO_INSTRUCTION,
+    val roadName: String? = null,
+    val heading: String? = null
 ) {
     companion object { val BLANK = HudFrame(null) }
 }
