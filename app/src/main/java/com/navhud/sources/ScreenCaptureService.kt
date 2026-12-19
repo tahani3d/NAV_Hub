@@ -50,6 +50,7 @@ class ScreenCaptureService : Service() {
     private var lastPersianOcr = 0L
     private var lastHash = 0L
     private var lastParsed: Parsed? = null
+    @Volatile private var latestPersianLines: List<String> = emptyList()
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -77,9 +78,9 @@ class ScreenCaptureService : Service() {
         }, handler)
 
         val dm = resources.displayMetrics
-        val w = (dm.widthPixels * 3 / 4).coerceAtLeast(320)
-        val h = (dm.heightPixels * 3 / 4).coerceAtLeast(480)
-        val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
+        val w = dm.widthPixels.coerceAtLeast(480)
+        val h = dm.heightPixels.coerceAtLeast(800)
+        val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         reader = r
         display = proj.createVirtualDisplay("hud-ocr", w, h, dm.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, handler)
@@ -130,7 +131,7 @@ class ScreenCaptureService : Service() {
         val img = rd.acquireLatestImage() ?: return
         try {
             val now = SystemClock.uptimeMillis()
-            if (!Monitor.active || Monitor.hudFullScreen || now - lastOcr < 200 || busy.get()) return
+            if (!Monitor.active || Monitor.hudFullScreen || now - lastOcr < 250 || busy.get()) return
 
             val plane = img.planes[0]
             val rowPad = plane.rowStride - plane.pixelStride * img.width
@@ -162,15 +163,20 @@ class ScreenCaptureService : Service() {
             lastHash = hash
             busy.set(true)
 
-            if (Monitor.navigationMode && now - lastPersianOcr >= 800L) {
+            if (Monitor.navigationMode && now - lastPersianOcr >= 500L) {
                 lastPersianOcr = now
                 val persianLines = recognizePersian(bmp)
                 if (persianLines.isNotEmpty()) {
+                    latestPersianLines = persianLines
                     Monitor.updateVisualHints(persianLines)
                     val persianParsed = TextAnalyzer.analyze(persianLines)
                     if (persianParsed != null) {
-                        lastParsed = persianParsed
-                        submit(persianParsed, captureTs, false)
+                        if (persianParsed.status == NavStatus.ENDED) {
+                            Monitor.onDestinationReached(this)
+                        } else {
+                            lastParsed = persianParsed
+                            submit(persianParsed, captureTs, false)
+                        }
                     }
                 }
             }
@@ -178,11 +184,16 @@ class ScreenCaptureService : Service() {
             recognizer!!.process(InputImage.fromBitmap(bmp, 0))
                 .addOnSuccessListener { t ->
                     val lines = t.textBlocks.flatMap { b -> b.lines.map { it.text } }
-                    Monitor.updateVisualHints(lines)
-                    val p = TextAnalyzer.analyze(lines)
+                    val combinedLines = lines + latestPersianLines
+                    Monitor.updateVisualHints(combinedLines)
+                    val p = TextAnalyzer.analyze(combinedLines)
                     if (p != null) {
-                        lastParsed = p
-                        submit(p, captureTs, false)
+                        if (p.status == NavStatus.ENDED) {
+                            Monitor.onDestinationReached(this)
+                        } else {
+                            lastParsed = p
+                            submit(p, captureTs, false)
+                        }
                     }
                 }
                 .addOnFailureListener { e -> Log.e("NavHUD", "Latin OCR failed", e) }
