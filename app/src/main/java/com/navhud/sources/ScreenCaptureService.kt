@@ -118,7 +118,7 @@ class ScreenCaptureService : Service() {
         val api = persianOcr ?: return emptyList()
         return try {
             api.setImage(bitmap)
-            val text = api.utF8Text ?: ""
+            val text = api.getUTF8Text() ?: ""
             text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         } catch (e: Exception) {
             Log.e("NavHUD", "Persian OCR frame failed", e)
