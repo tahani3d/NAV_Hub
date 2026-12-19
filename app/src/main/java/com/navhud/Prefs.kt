@@ -1,5 +1,5 @@
 
-package com.navhud
+package com.navhud_v2
 
 import android.content.Context
 import android.content.SharedPreferences
