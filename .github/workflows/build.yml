@@ -1,48 +1,97 @@
+
 name: Build APK
+
 on:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - name: Normalize and validate Android XML resources
+
+      - name: Normalize and validate all Android XML files
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
+          import sys
+
+          files = []
+
+          manifest = Path("app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              files.append(manifest)
+          else:
+              raise SystemExit("ERROR: AndroidManifest.xml was not found.")
 
           resource_dir = Path("app/src/main/res")
-          for path in resource_dir.rglob("*.xml"):
-              text = path.read_text(encoding="utf-8-sig")
-              text = text.lstrip("\ufeff\u200b\u200e\u200f\u00a0 \t\r\n")
-              root_start = text.find("<")
-              if root_start < 0:
-                  raise SystemExit("No XML root element: {}".format(path))
-              text = text[root_start:]
-              ET.fromstring(text)
-              path.write_text(text.rstrip() + "\n", encoding="utf-8", newline="\n")
-          print("All Android XML resources are valid UTF-8 XML.")
-          PY
-      - name: Build debug + release APK
-        run: gradle --no-daemon assembleDebug assembleRelease
-      - uses: actions/upload-artifact@v4
+          if resource_dir.exists():
+              files.extend(resource_dir.rglob("*.xml"))
+
+          failed = False
+
+          for path in files:
+              try:
+                  content = path.read_text(encoding="utf-8-sig")
+                  content = content.lstrip(
+                      "\ufeff\u200b\u200e\u200f\u00a0 \t\r\n"
+                  )
+
+                  if not content.startswith("<"):
+                      raise ValueError("XML does not start with a root element.")
+
+                  ET.fromstring(content)
+
+                  with path.open("w", encoding="utf-8", newline="\n") as f:
+                      f.write(content.rstrip() + "\n")
+
+                  print("VALID: {}".format(path))
+
+              except Exception as error:
+                  failed = True
+                  print("INVALID XML: {}".format(path))
+                  print("ERROR: {}".format(error))
+
+          if failed:
+              sys.exit(1)
+
+          print("All Android XML files are valid.")
+
+      - name: Build debug and release APK
+        run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
+
+      - name: Upload APK files
+        uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: NavHUD-apk
           path: app/build/outputs/apk/**/*.apk
-      - name: Unit tests
+          if-no-files-found: ignore
+
+      - name: Run unit tests
         continue-on-error: true
         run: gradle --no-daemon testDebugUnitTest
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload test reports
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: unit-test-report
