@@ -70,4 +70,15 @@
     <string name="notif_title">هدآپ هوشمند فعال است</string>
     <string name="notif_text">پایش دستورهای مسیریابی روی همین دستگاه</string>
     <string name="notif_stop">توقف</string>
+    <string name="road_label">خیابان: %1$s</string>
+    <string name="heading_label">جهت جغرافیایی: %1$s</string>
+    <string name="dir_left">جهت حرکت: چپ</string>
+    <string name="dir_right">جهت حرکت: راست</string>
+    <string name="dir_slight_left">جهت حرکت: کمی به چپ</string>
+    <string name="dir_slight_right">جهت حرکت: کمی به راست</string>
+    <string name="dir_uturn_left">جهت حرکت: دوربرگردان به چپ</string>
+    <string name="dir_uturn_right">جهت حرکت: دوربرگردان به راست</string>
+    <string name="dir_straight">جهت حرکت: مستقیم</string>
+    <string name="dir_roundabout">جهت حرکت: ورود به میدان</string>
+    <string name="dir_roundabout_exit">جهت حرکت: خروج از میدان</string>
 </resources>
