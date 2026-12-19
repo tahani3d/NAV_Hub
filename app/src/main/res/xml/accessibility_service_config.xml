@@ -1,0 +1,2 @@
+This XML file does not appear to have any style information associated with it. The document tree is shown below.
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android" android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged" android:accessibilityFeedbackType="feedbackGeneric" android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows" android:canRetrieveWindowContent="true" android:notificationTimeout="50" android:description="@string/accessibility_desc"/>
