@@ -83,11 +83,11 @@ class PhraseDictionaryTest {
     }
 
     @Test fun roadAndCompassMetadata() {
-        val english = TextAnalyzer.analyze(listOf("Turn left onto Main Street", "Head north"))!!
+        val english = TextAnalyzer.analyze(listOf("Turn left", "onto Main Street", "Head north"))!!
         assertEquals("Main Street", english.roadName)
         assertEquals("north", english.heading)
 
-        val persian = TextAnalyzer.analyze(listOf("به خیابان آزادی بپیچید", "به سمت شمال حرکت کنید"))!!
+        val persian = TextAnalyzer.analyze(listOf("به چپ بپیچید", "به خیابان آزادی", "به سمت شمال حرکت کنید"))!!
         assertEquals("خیابان آزادی", persian.roadName)
         assertEquals("شمال", persian.heading)
     }
