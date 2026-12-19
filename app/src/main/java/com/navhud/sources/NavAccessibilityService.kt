@@ -23,7 +23,7 @@ class NavAccessibilityService : AccessibilityService() {
             val info = serviceInfo
             // A null package filter lets Android deliver events from new Balad variants.
             info.packageNames = null
-            info.eventTypes = AccessibilityEvent.TYPE_ALL_MASK
+            info.eventTypes = AccessibilityEvent.TYPES_ALL_MASK
             info.notificationTimeout = 35
             info.flags = info.flags or
                 android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
