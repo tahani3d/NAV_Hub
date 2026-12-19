@@ -5,10 +5,11 @@ import android.graphics.*
 import android.os.SystemClock
 import android.view.View
 import com.navhud.HudColors
+import com.navhud.Monitor
 import com.navhud.engine.Command
 import com.navhud.engine.HudFrame
 
-/** Pure black canvas with one huge vector arrow. No other element is ever drawn unless enabled in settings. */
+/** Black HUD canvas with a compact arrow, street label and permanent speed-limit sign. */
 class HudView(context: Context) : View(context) {
     var frame: HudFrame = HudFrame.BLANK
         set(v) { field = v; invalidate() }
@@ -23,78 +24,146 @@ class HudView(context: Context) : View(context) {
         set(v) { field = v; invalidate() }
 
     private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-        strokeWidth = ArrowShapes.STROKE; color = arrowColor
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = ArrowShapes.STROKE
+        color = arrowColor
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD; color = arrowColor
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+        color = arrowColor
     }
-
-    private fun infoLines(f: HudFrame): List<String> {
-        if (f.command == null) return emptyList()
-        val lines = ArrayList<String>()
-        if (!f.roadName.isNullOrBlank()) {
-            lines.add(context.getString(com.navhud.R.string.road_label, f.roadName!!))
-        }
-        if (!f.heading.isNullOrBlank()) {
-            lines.add(context.getString(com.navhud.R.string.heading_label, f.heading!!))
-        }
-        val direction = when (f.command) {
-            Command.LEFT -> context.getString(com.navhud.R.string.dir_left)
-            Command.RIGHT -> context.getString(com.navhud.R.string.dir_right)
-            Command.SLIGHT_LEFT -> context.getString(com.navhud.R.string.dir_slight_left)
-            Command.SLIGHT_RIGHT -> context.getString(com.navhud.R.string.dir_slight_right)
-            Command.UTURN_LEFT -> context.getString(com.navhud.R.string.dir_uturn_left)
-            Command.UTURN_RIGHT -> context.getString(com.navhud.R.string.dir_uturn_right)
-            Command.STRAIGHT -> context.getString(com.navhud.R.string.dir_straight)
-            Command.ROUNDABOUT_ENTER -> context.getString(com.navhud.R.string.dir_roundabout)
-            Command.ROUNDABOUT_EXIT -> context.getString(com.navhud.R.string.dir_roundabout_exit)
-            null -> ""
-        }
-        if (direction.isNotEmpty()) lines.add(direction)
-        val details = ArrayList<String>()
-        if (showDistance) f.distanceM?.let { details.add(if (it >= 1000) String.format("%.1f km", it / 1000f) else "$it m") }
-        if (showSpeed) speedKmh?.let { details.add("$it km/h") }
-        if (details.isNotEmpty()) lines.add(details.joinToString("   ·   "))
-        return lines
-    }
+    private val signPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var lastHazardEventId = -1L
+    private var hazardStartedAt = 0L
 
     override fun onDraw(c: Canvas) {
         c.drawColor(Color.BLACK)
         val f = frame
-        val cmd = f.command ?: return          // nothing to show: completely black
-        val info = infoLines(f)
 
         c.save()
-        if (mirror) c.scale(-1f, 1f, width / 2f, height / 2f)   // mirror only the final visual output
+        if (mirror) c.scale(-1f, 1f, width / 2f, height / 2f)
 
-        val on = !f.flashing || FlashClock.isOn(SystemClock.uptimeMillis())
-        if (on) drawArrow(c, cmd, f, info.isNotEmpty())
-        if (info.isNotEmpty()) {
-            textPaint.textSize = minOf(width, height) * 0.045f
-            val lineHeight = textPaint.textSize * 1.25f
-            val firstY = height * 0.84f - (info.size - 1) * lineHeight
-            info.forEachIndexed { index, line ->
-                c.drawText(line, width / 2f, firstY + index * lineHeight, textPaint)
+        drawSpeedLimit(c)
+
+        val cmd = f.command
+        if (cmd != null) {
+            val shape = ArrowShapes.get(cmd, f.roundDir)
+            val placement = ArrowLayout.fit(
+                shape.bounds.width(),
+                shape.bounds.height(),
+                width.toFloat(),
+                height.toFloat(),
+                true
+            )
+            val on = !f.flashing || FlashClock.isOn(SystemClock.uptimeMillis())
+            if (on) {
+                c.save()
+                c.translate(
+                    placement.cx - placement.scale * shape.bounds.centerX(),
+                    placement.cy - placement.scale * shape.bounds.centerY()
+                )
+                c.scale(placement.scale, placement.scale)
+                c.drawPath(shape.path, arrowPaint)
+                val n = f.exitNumber
+                val ring = shape.ringCenter
+                if (showExit && n != null && ring != null && cmd == Command.ROUNDABOUT_ENTER) {
+                    val p = Paint(textPaint).apply {
+                        style = Paint.Style.FILL
+                        textSize = 26f
+                        color = arrowColor
+                    }
+                    c.drawText(n.toString(), ring.x, ring.y + 9f, p)
+                }
+                c.restore()
             }
+            drawRoadName(c, f.roadName)
         }
+
         c.restore()
-        if (f.flashing) postInvalidateOnAnimation()
+
+        drawHazardAlert(c)
+        if (frame.flashing || hazardStartedAt > 0L) postInvalidateDelayed(40L)
     }
 
-    private fun drawArrow(c: Canvas, cmd: Command, f: HudFrame, info: Boolean) {
-        val s = ArrowShapes.get(cmd, f.roundDir)
-        val pl = ArrowLayout.fit(s.bounds.width(), s.bounds.height(), width.toFloat(), height.toFloat(), info)
-        c.save()
-        c.translate(pl.cx - pl.scale * s.bounds.centerX(), pl.cy - pl.scale * s.bounds.centerY())
-        c.scale(pl.scale, pl.scale)
-        c.drawPath(s.path, arrowPaint)
-        val n = f.exitNumber
-        val rc = s.ringCenter
-        if (showExit && n != null && rc != null && cmd == Command.ROUNDABOUT_ENTER) {
-            val p = Paint(textPaint).apply { style = Paint.Style.FILL; textSize = 26f; color = arrowColor }
-            c.drawText(n.toString(), rc.x, rc.y + 9f, p)
+    private fun drawRoadName(c: Canvas, roadName: String?) {
+        val label = if (roadName.isNullOrBlank()) "نام خیابان" else roadName
+        textPaint.color = Color.WHITE
+        textPaint.textSize = minOf(width, height) * 0.036f
+        textPaint.textAlign = Paint.Align.CENTER
+        c.drawText(label, width / 2f, height * 0.735f, textPaint)
+        textPaint.color = arrowColor
+    }
+
+    private fun drawSpeedLimit(c: Canvas) {
+        val limit = Monitor.speedLimitKmh ?: return
+        val radius = minOf(width, height) * 0.052f
+        val cx = width - radius - minOf(width, height) * 0.045f
+        val cy = radius + minOf(width, height) * 0.045f
+
+        signPaint.style = Paint.Style.FILL
+        signPaint.color = Color.WHITE
+        c.drawCircle(cx, cy, radius, signPaint)
+
+        signPaint.style = Paint.Style.STROKE
+        signPaint.strokeWidth = radius * 0.14f
+        signPaint.color = Color.RED
+        c.drawCircle(cx, cy, radius * 0.91f, signPaint)
+
+        signPaint.style = Paint.Style.FILL
+        signPaint.color = Color.BLACK
+        signPaint.textAlign = Paint.Align.CENTER
+        signPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        signPaint.textSize = radius * 0.86f
+        c.drawText(limit.toString(), cx, cy + signPaint.textSize * 0.34f, signPaint)
+    }
+
+    private fun drawHazardAlert(c: Canvas) {
+        val eventId = Monitor.hazardEventId
+        if (eventId != lastHazardEventId) {
+            lastHazardEventId = eventId
+            hazardStartedAt = SystemClock.uptimeMillis()
         }
-        c.restore()
+        if (hazardStartedAt <= 0L) return
+
+        val elapsed = SystemClock.uptimeMillis() - hazardStartedAt
+        if (elapsed >= 6000L) {
+            hazardStartedAt = 0L
+            return
+        }
+        val phase = elapsed % 1200L
+        if (phase >= 560L) return
+
+        val label = Monitor.hazardLabel ?: "هشدار مسیر"
+        val cx = width / 2f
+        val cy = height / 2f
+        val size = minOf(width, height) * 0.31f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.YELLOW
+            style = Paint.Style.STROKE
+            strokeWidth = size * 0.075f
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.ROUND
+        }
+
+        val triangle = Path().apply {
+            moveTo(cx, cy - size)
+            lineTo(cx - size * 0.9f, cy + size * 0.65f)
+            lineTo(cx + size * 0.9f, cy + size * 0.65f)
+            close()
+        }
+        c.drawPath(triangle, p)
+
+        p.style = Paint.Style.FILL
+        p.textAlign = Paint.Align.CENTER
+        p.typeface = Typeface.DEFAULT_BOLD
+        p.textSize = size * 0.95f
+        c.drawText("!", cx, cy + size * 0.36f, p)
+
+        p.color = Color.WHITE
+        p.textSize = minOf(width, height) * 0.055f
+        c.drawText(label, cx, cy + size * 0.95f, p)
     }
 }
