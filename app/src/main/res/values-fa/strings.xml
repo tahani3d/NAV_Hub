@@ -2,7 +2,8 @@
     <string name="app_name">هدآپ هوشمند</string>
     <string name="accessibility_desc">متن و فاصله‌ی دستورهای مسیریاب‌ها را روی همین دستگاه می‌خواند تا به شکل فلش بزرگ نمایش داده شود. هیچ داده‌ای از دستگاه خارج نمی‌شود.</string>
 
-    <string name="navigation_mode">حالت ناوبری</string>\n    <string name="start_hud">شروع HUD</string>
+    <string name="navigation_mode">حالت ناوبری</string>
+    <string name="start_hud">شروع HUD</string>
     <string name="stop_hud">توقف HUD</string>
     <string name="settings">تنظیمات</string>
     <string name="status_running">HUD در حال اجراست</string>
