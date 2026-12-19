@@ -210,10 +210,17 @@ object TextAnalyzer {
         "(?i)(north[- ]?east|north[- ]?west|south[- ]?east|south[- ]?west|north|south|east|west|شمال\\s*شرقی|شمال\\s*غربی|جنوب\\s*شرقی|جنوب\\s*غربی|شمال|جنوب|شرق|غرب|شمالی|جنوبی|شرقی|غربی)"
     )
     private val englishRoadPattern = Regex(
-        "(?i)(?:onto|on|toward|towards|into)\\s+([^,;.!؟]{2,60}?)(?:\\s+(?:for|then|after|in)\\b|$)"
+        "(?i)(?:onto|on|toward|towards|into|via|follow|auf|über|ueber|in richtung)\\s+([^,;.!؟]{2,60}?)(?:\\s+(?:for|then|after|in|turn|continue|keep|head|go|bis|dann)\\b|$)"
     )
     private val persianRoadPattern = Regex(
-        "(?i)(?:(?:به|وارد)\\s+)?((?:خیابان|بلوار|بزرگراه|اتوبان|جاده|کوچه|آزادراه)\\s+[^،؛,.!؟]{1,45})"
+        "(?i)(?:(?:به|وارد|در مسیر|در)\\s+)?((?:خیابان|بلوار|بزرگراه|اتوبان|جاده|کوچه|آزادراه|میدان|کمربندی)\\s+[^،؛,.!؟]{1,45})"
+    )
+    private val internationalRoadSuffix = Regex(
+        "(?i)([\\p{L}\\p{N}][\\p{L}\\p{N} .'-]{0,42}(?:straße|strasse|str\\.?|weg|allee|platz|ring|gasse|chaussee|road|street|st\\.?|avenue|ave\\.?|boulevard|blvd\\.?|highway|hwy|autobahn))"
+    )
+    private val routeNumberPattern = Regex("(?i)^\\s*((?:A|B|L|K|S|M)\\s?\\d{1,4})\\s*$")
+    private val commandNoise = Regex(
+        "(?i)\\s+(?:turn|continue|keep|head|go|then|after|for|in|بپیچ(?:ید)?|ادامه دهید|حرکت کنید|برگردید|وارد شوید|سپس|بعد از).*$"
     )
 
     private fun extractHeading(text: String): String? =
@@ -222,15 +229,23 @@ object TextAnalyzer {
     private fun extractRoad(text: String): String? {
         val fa = persianRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
         if (!fa.isNullOrBlank()) {
-            return fa.replace(
-                Regex("\\s+(?:بپیچ(?:ید)?|ادامه دهید|حرکت کنید|برگردید|وارد شوید).*$"),
-                ""
-            ).trim()
+            val cleaned = fa.replace(commandNoise, "").trim()
+            return cleaned.takeIf { it.length in 4..55 }
         }
+
         val en = englishRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
-        if (en.isNullOrBlank()) return null
-        val cleaned = en.replace(Regex("(?i)\\s+(?:turn|continue|keep|head|go)\\b.*$"), "").trim()
-        return cleaned.takeIf { it.length in 2..60 }
+        if (!en.isNullOrBlank()) {
+            val cleaned = en.replace(commandNoise, "").trim()
+            if (cleaned.length in 2..60) return cleaned
+        }
+
+        val suffix = internationalRoadSuffix.find(text)?.groupValues?.getOrNull(1)?.trim()
+        if (!suffix.isNullOrBlank()) {
+            val cleaned = suffix.replace(commandNoise, "").trim()
+            if (cleaned.length in 3..55) return cleaned
+        }
+
+        return routeNumberPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
     }
 
     fun analyze(lines: List<String>): Parsed? {
