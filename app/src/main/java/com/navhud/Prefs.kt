@@ -1,5 +1,5 @@
 
-package com.navhud_v2
+package com.navhud
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -17,66 +17,68 @@ object Prefs {
 
     var mirror: Boolean
         get() = sp.getBoolean("mirror", true)
-        set(v) {
-            sp.edit().putBoolean("mirror", v).apply()
+        set(value) {
+            sp.edit().putBoolean("mirror", value).apply()
         }
 
     var colorIndex: Int
         get() = sp.getInt("color", 0).coerceIn(0, HudColors.ALL.lastIndex)
-        set(v) {
-            sp.edit().putInt("color", v).apply()
+        set(value) {
+            sp.edit().putInt("color", value).apply()
         }
 
     var showDistance: Boolean
-        get() = sp.getBoolean("showDistance", true)
-        set(v) {
-            sp.edit().putBoolean("showDistance", v).apply()
+        get() = sp.getBoolean("showDistance", false)
+        set(value) {
+            sp.edit().putBoolean("showDistance", value).apply()
         }
 
     var showSpeed: Boolean
-        get() = sp.getBoolean("showSpeed", true)
-        set(v) {
-            sp.edit().putBoolean("showSpeed", v).apply()
+        get() = sp.getBoolean("showSpeed", false)
+        set(value) {
+            sp.edit().putBoolean("showSpeed", value).apply()
         }
 
     var showExit: Boolean
-        get() = sp.getBoolean("showExit", true)
-        set(v) {
-            sp.edit().putBoolean("showExit", v).apply()
+        get() = sp.getBoolean("showExit", false)
+        set(value) {
+            sp.edit().putBoolean("showExit", value).apply()
         }
 
     var autoRotate: Boolean
         get() = sp.getBoolean("autoRotate", true)
-        set(v) {
-            sp.edit().putBoolean("autoRotate", v).apply()
+        set(value) {
+            sp.edit().putBoolean("autoRotate", value).apply()
         }
 
     var ocrEnabled: Boolean
-        get() = sp.getBoolean("ocr", false)
-        set(v) {
-            sp.edit().putBoolean("ocr", v).apply()
+        get() = sp.getBoolean("ocr", true)
+        set(value) {
+            sp.edit().putBoolean("ocr", value).apply()
         }
 
     var voiceEnabled: Boolean
         get() = sp.getBoolean("voice", true)
-        set(v) {
-            sp.edit().putBoolean("voice", v).apply()
+        set(value) {
+            sp.edit().putBoolean("voice", value).apply()
         }
 
     var voiceLang: String
         get() = sp.getString("voiceLang", "auto") ?: "auto"
-        set(v) {
-            sp.edit().putString("voiceLang", v).apply()
+        set(value) {
+            sp.edit().putString("voiceLang", value).apply()
         }
 
     var appLang: String
         get() = sp.getString("appLang", "fa") ?: "fa"
-        set(v) {
-            sp.edit().putString("appLang", v).apply()
+        set(value) {
+            sp.edit().putString("appLang", value).apply()
         }
 
     fun reset() {
+        val lang = appLang
         sp.edit().clear().apply()
+        appLang = lang
     }
 }
 
