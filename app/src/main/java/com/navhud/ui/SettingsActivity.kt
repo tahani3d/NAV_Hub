@@ -158,9 +158,5 @@ class SettingsActivity : AppCompatActivity() {
                 recreate()
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
-        box.addView(Button(this).apply {
-            text = getString(R.string.s_debug)
-            setOnClickListener { startActivity(Intent(context, DebugActivity::class.java)) }
-        }, LinearLayout.LayoutParams(-1, -2))
     }
 }
