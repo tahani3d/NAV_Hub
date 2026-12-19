@@ -91,8 +91,11 @@ class NavigationEngineTest {
         assertFalse(e.frame().flashing)
     }
 
-    @Test fun noNewManeuverAfterFiveSecondsKeepsLastArrowSteady() {
-        e.submit(r(Command.LEFT, 30)); adv(5100)
+    @Test fun noNewManeuverAfterPassingKeepsLastArrowSteady() {
+        e.submit(r(Command.LEFT, 30))
+        adv(500)
+        e.submit(r(Command.LEFT, 80, ts = now))
+        adv(5100)
         assertEquals(Command.LEFT, e.frame().command)
         assertFalse(e.frame().flashing)
     }
