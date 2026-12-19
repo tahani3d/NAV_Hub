@@ -22,6 +22,7 @@ object Monitor {
 
     @Volatile var speedLimitKmh: Int? = null
     @Volatile var hazardLabel: String? = null
+    @Volatile var hazardType: String? = null
     @Volatile var hazardEventId: Long = 0L
     @Volatile var hazardEventAt: Long = 0L
 
@@ -67,12 +68,14 @@ object Monitor {
             if (found.first != lastHazardKey) {
                 lastHazardKey = found.first
                 hazardLabel = found.second
+                hazardType = found.first
                 hazardEventAt = now
                 hazardEventId += 1L
             }
         } else if (lastHazardKey.isNotEmpty() && now - lastHazardSeenAt > 6000L) {
             lastHazardKey = ""
             hazardLabel = null
+            hazardType = null
         }
     }
 
