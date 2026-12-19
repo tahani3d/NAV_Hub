@@ -1,0 +1,229 @@
+package com.navhud.engine
+
+import java.util.Locale
+
+data class Parsed(
+    val command: Command? = null,
+    val status: NavStatus? = null,
+    val roundDir: RoundDir = RoundDir.UNKNOWN,
+    val exitNumber: Int? = null,
+    val distanceM: Int? = null,
+    val confidence: Float = 0.9f
+)
+
+/**
+ * Multilingual (fa, en, ar, tr, ru, az) phrase dictionary and semantic normalizer.
+ * To extend: add words to the alternations below; patterns are folded with the same
+ * normalization as the input text, so Arabic/Persian letter variants match automatically.
+ */
+object PhraseDictionary {
+
+    /** Letter/digit folding shared by input text and patterns. */
+    fun fold(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (ch in s) {
+            when (ch) {
+                'ي', 'ى' -> sb.append('ی')
+                'ك' -> sb.append('ک')
+                'ة' -> sb.append('ه')
+                'أ', 'إ', 'آ', 'ٱ' -> sb.append('ا')
+                'ؤ' -> sb.append('و')
+                'ё' -> sb.append('е')
+                '\u200c', '\u00a0' -> sb.append(' ')
+                '\u200d', '\u200e', '\u200f', '\u0640', '\u0307' -> {}
+                in '\u064b'..'\u065f', '\u0670' -> {}
+                in '٠'..'٩' -> sb.append('0' + (ch - '٠'))
+                in '۰'..'۹' -> sb.append('0' + (ch - '۰'))
+                '٫' -> sb.append('.')
+                '٬' -> {}
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun normalize(raw: String): String =
+        fold(raw.lowercase(Locale.ROOT)).replace(Regex("\\s+"), " ").trim()
+
+    private fun rx(p: String) = Regex(fold(p))
+    private const val B = "(?<![\\p{L}])"
+    private const val E = "(?![\\p{L}])"
+
+    // ---- status phrases -------------------------------------------------------------------
+    private val ENDED = rx(
+        "you have arrived|you've arrived|you.ve arrived|arrived at|navigation (has )?(ended|stopped|finished)|route (ended|finished|complete)|" +
+        "مسیریابی (پایان|متوقف|تمام)|به مقصد رسید|پایان مسیر|وصلت|لقد وصلت|انتهت الملاحه|انتهى التوجيه|" +
+        "vardınız|vardiniz|navigasyon (sona erdi|durduruldu|bitti)|rota tamamlandı|" +
+        "вы прибыли|навигация (завершена|остановлена)|маршрут завершен|" +
+        "çatdınız|catdiniz|naviqasiya (dayandırıldı|bitdi|başa çatdı)"
+    )
+    private val GPS_NAME = rx("gps|جی ?پی ?اس|جي بي اس")
+    private val GPS_WORD = rx(
+        "lost|weak|unavailable|no signal|searching|signal|not found|قطع|ضعیف|ضعيف|فقد|اشاره|سیگنال|جستجو|kayb|zayıf|zayif|sinyal|aran|" +
+        "потер|слаб|сигнал|поиск|itir|zəif|siqnal|axtar"
+    )
+    private val REROUTE = rx(
+        "re-?routing|recalculat|finding (a )?(new )?route|calculating route|مسیریابی مجدد|مسیر جدید|در حال محاسبه|مسیر را دوباره|" +
+        "إعادة (حساب|توجيه)|اعاده (حساب|توجیه)|yeniden (hesapl|yönlendir|yonlendir)|перестра|пересчит|yenidən (hesab|marşrut)"
+    )
+
+    // ---- sides ---------------------------------------------------------------------------
+    private val LEFT = rx("$B(?:left|چپ|یسار|لیسار|الیسار|یسارا|sol|sola|soldan|soldaki|лев\\p{L}*|налево|влево)$E")
+    private val RIGHT = rx("$B(?:right|راست|یمین|لیمین|الیمین|یمینا|sağ|sağa|sağdan|sağdaki|saga|sag|прав\\p{L}*|направо|вправо)$E")
+
+    // ---- maneuver families ---------------------------------------------------------------
+    private val ROUNDABOUT = rx(
+        "roundabout|rotary|traffic circle|رندآباوت|دور میدان|میدان خارج|میدان.{0,20}خروجی|خروجی.{0,20}میدان|دوار|دوّار|" +
+        "döner kavşak|dönel kavşak|doner kavsak|кругов|кольц|dairəvi|dairevi|dairəvi hərəkət"
+    )
+    private val RB_EXIT_WORD = rx("exit|leave|çık|çik|çıx|съезд|выезд|выедите|съедьте|خروج|خارج|مخرج|اخرج")
+    private val ORDINAL = listOf(
+        rx("1st|first|اول|birinci|перв|الاول|الأول") to 1,
+        rx("2nd|second|دوم|ikinci|втор|الثانی|الثاني") to 2,
+        rx("3rd|third|سوم|üçüncü|ucuncu|трет|الثالث") to 3,
+        rx("4th|fourth|چهارم|dördüncü|dorduncu|четв|الرابع") to 4,
+        rx("5th|fifth|پنجم|beşinci|besinci|пят|الخامس") to 5,
+        rx("6th|sixth|ششم|altıncı|шест|السادس") to 6
+    )
+    private val EXIT_NUM_A = rx("(\\d+)\\s*(?:st|nd|rd|th|\\.|-?[йяыо]\\p{L}*|nci|inci|ıncı|uncu|üncü|\\p{L}{0,3})?\\s*(?:exit|çıkış|çikis|съезд|выезд|خروجی|مخرج|çıxış)")
+    private val EXIT_NUM_B = rx("(?:exit|خروجی|خروج|مخرج|çıkış|çikis|съезд|çıxış)\\s*(?:number|no|شماره|رقم|№|#)?\\s*(\\d+)")
+
+    private val UTURN = rx(
+        "(?<![\\p{L}])u[- ]?turn|make a u|دور بزن|دوربرگردان|دور برگردان|دور زدن|یو ?ترن|دوران كامل|دوران کامل|دوران للخلف|استدر للخلف|يو ?تيرن|ارجع للخلف|انعطاف کامل|" +
+        "u dönüşü|u donusu|u dönüş|geri dön|ters yön|разворот|развернит|u-образн|geri qayıt|u dönüşü edin"
+    )
+    private val SLIGHT = rx(
+        "slight|bear |keep |fork|ramp|take the (left|right)|(left|right) exit|easy |کمی|اندکی|ملایم|بمانید|نگه دارید|خروجی (چپ|راست)|رمپ|" +
+        "قلیلا|طفیف|(?<![\\p{L}])ابق(?![\\p{L}])|مخرج (ال)?(یسار|یمین)|hafif|solda kal|sağda kal|sagda kal|sol çıkış|sağ çıkış|" +
+        "плавн|держитесь|левее|правее|слегка|yüngül|azca|tərəfdə qal|sol çıxış|sağ çıxış"
+    )
+    private val TURN_VERB = rx(
+        "turn|make a|take|head|go |بپیچ|بچرخ|بروید|انعطف|انحرف|اتجه|поверн|свернит|сверн|поезжай|sapın|sapin|dön|gidin|çevrilin|burul|dönün"
+    )
+    private val STRAIGHT_STRONG = rx("straight|مستقیم|مباشره|للامام|الی الامام|düz|прямо|dəz")
+    private val STRAIGHT_WEAK = rx("continue|keep going|proceed|head on|ادامه|استمر|devam|davam|продолжайте|дальше")
+
+    private val DIST = Regex(
+        fold("(\\d+(?:[.,]\\d+)?)\\s*(km|kilometers?|kilometres?|کیلو ?متر|کم|км|километр\\p{L}*|mi|miles?|مایل|ft|feet|foot|m|meters?|metres?|متر|م|м|метр\\p{L}*|metr\\p{L}*)(?![\\p{L}])")
+    )
+
+    // ---- public API ----------------------------------------------------------------------
+
+    fun extractDistance(t: String): Int? {
+        val m = DIST.find(t) ?: return null
+        val num = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
+        val u = m.groupValues[2]
+        val mul = when {
+            u.startsWith("km") || u.startsWith("kilo") || u.startsWith("کیلو") || u == "کم" || u.startsWith("км") || u.startsWith("километр") -> 1000.0
+            u == "mi" || u.startsWith("mile") || u == "مایل" -> 1609.34
+            u == "ft" || u == "feet" || u == "foot" -> 0.3048
+            else -> 1.0
+        }
+        return (num * mul).toInt()
+    }
+
+    private fun firstSide(t: String): RoundDir? {
+        val l = LEFT.find(t)?.range?.first ?: Int.MAX_VALUE
+        val r = RIGHT.find(t)?.range?.first ?: Int.MAX_VALUE
+        return when {
+            l == Int.MAX_VALUE && r == Int.MAX_VALUE -> null
+            l < r -> RoundDir.LEFT
+            else -> RoundDir.RIGHT
+        }
+    }
+
+    private fun exitNumber(t: String): Int? {
+        EXIT_NUM_A.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
+        EXIT_NUM_B.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
+        if (RB_EXIT_WORD.containsMatchIn(t)) for ((r, n) in ORDINAL) if (r.containsMatchIn(t)) return n
+        return null
+    }
+
+    /** Parse one piece of text. Returns null when it contains no navigation meaning. */
+    fun parse(raw: String): Parsed? {
+        val t = normalize(raw)
+        if (t.isEmpty()) return null
+        val dist = extractDistance(t)
+
+        if (ENDED.containsMatchIn(t)) return Parsed(status = NavStatus.ENDED, confidence = 0.85f)
+        if (GPS_NAME.containsMatchIn(t) && GPS_WORD.containsMatchIn(t)) return Parsed(status = NavStatus.GPS_LOST, confidence = 0.8f)
+        if (REROUTE.containsMatchIn(t)) return Parsed(status = NavStatus.NO_INSTRUCTION, confidence = 0.7f)
+
+        val side = firstSide(t)
+
+        if (ROUNDABOUT.containsMatchIn(t)) {
+            val n = exitNumber(t)
+            val exitWord = RB_EXIT_WORD.containsMatchIn(t)
+            val dir = when {
+                STRAIGHT_STRONG.containsMatchIn(t) -> RoundDir.STRAIGHT
+                side != null -> side
+                else -> RoundDir.UNKNOWN
+            }
+            val cmd = if (exitWord && n == null) Command.ROUNDABOUT_EXIT else Command.ROUNDABOUT_ENTER
+            return Parsed(cmd, roundDir = dir, exitNumber = n, distanceM = dist, confidence = 0.9f)
+        }
+
+        if (UTURN.containsMatchIn(t)) {
+            return if (side == RoundDir.RIGHT) Parsed(Command.UTURN_RIGHT, distanceM = dist, confidence = 0.9f)
+            else if (side == RoundDir.LEFT) Parsed(Command.UTURN_LEFT, distanceM = dist, confidence = 0.9f)
+            // No side given: right-hand traffic assumed (U-turn to the left), confidence lowered.
+            else Parsed(Command.UTURN_LEFT, distanceM = dist, confidence = 0.7f)
+        }
+
+        val straightIdx = STRAIGHT_STRONG.find(t)?.range?.first ?: -1
+        val sideIdx = if (side == null) -1 else minOf(
+            LEFT.find(t)?.range?.first ?: Int.MAX_VALUE, RIGHT.find(t)?.range?.first ?: Int.MAX_VALUE)
+        if (straightIdx != -1 && (sideIdx == -1 || straightIdx < sideIdx))
+            return Parsed(Command.STRAIGHT, distanceM = dist, confidence = 0.9f)
+
+        if (side != null) {
+            val left = side == RoundDir.LEFT
+            return if (SLIGHT.containsMatchIn(t))
+                Parsed(if (left) Command.SLIGHT_LEFT else Command.SLIGHT_RIGHT, distanceM = dist, confidence = 0.85f)
+            else Parsed(
+                if (left) Command.LEFT else Command.RIGHT, distanceM = dist,
+                confidence = if (TURN_VERB.containsMatchIn(t)) 0.9f else 0.65f
+            )
+        }
+
+        if (STRAIGHT_WEAK.containsMatchIn(t)) return Parsed(Command.STRAIGHT, distanceM = dist, confidence = 0.6f)
+
+        if (t.length <= 24) glyph(t)?.let { return Parsed(it, distanceM = dist, confidence = 0.55f) }
+        return null
+    }
+
+    private fun glyph(t: String): Command? = when {
+        t.any { it in "←⬅↰⇦" } -> Command.LEFT
+        t.any { it in "→➡↱⇨" } -> Command.RIGHT
+        t.any { it in "↖" } -> Command.SLIGHT_LEFT
+        t.any { it in "↗" } -> Command.SLIGHT_RIGHT
+        t.any { it in "↑⬆⇧" } -> Command.STRAIGHT
+        else -> null
+    }
+}
+
+/** Combines several text fragments of one screen/notification into a single parse result. */
+object TextAnalyzer {
+    fun analyze(lines: List<String>): Parsed? {
+        var main: Parsed? = null
+        var status: Parsed? = null
+        var minDist: Int? = null
+        for (l in lines) {
+            val p = PhraseDictionary.parse(l)
+            if (p != null) {
+                if (p.status != null && status == null) status = p
+                if (p.command != null && main == null) main = p
+                p.distanceM?.let { d -> if (minDist == null || d < minDist!!) minDist = d }
+            } else {
+                PhraseDictionary.extractDistance(PhraseDictionary.normalize(l))?.let { d ->
+                    if (minDist == null || d < minDist!!) minDist = d
+                }
+            }
+        }
+        // ENDED / GPS_LOST win over a visible maneuver: never show a stale arrow.
+        if (status != null && status.status != NavStatus.NO_INSTRUCTION) return status
+        val m = main ?: return status
+        val ownDist = m.distanceM
+        return m.copy(distanceM = ownDist ?: minDist)
+    }
+}
