@@ -97,6 +97,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun activateMode(navigationMode: Boolean, resultCode: Int, data: Intent?) {
         Monitor.navigationMode = navigationMode
+        Prefs.navigationMode = navigationMode
         Monitor.hudFullScreen = false
         Monitor.active = true
 
