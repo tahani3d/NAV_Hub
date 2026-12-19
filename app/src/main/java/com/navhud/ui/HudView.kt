@@ -122,6 +122,11 @@ class HudView(context: Context) : View(context) {
 
     private fun drawHazardAlert(c: Canvas) {
         val eventId = Monitor.hazardEventId
+        if (Monitor.hazardLabel.isNullOrBlank()) {
+            hazardStartedAt = 0L
+            lastHazardEventId = eventId
+            return
+        }
         if (eventId != lastHazardEventId) {
             lastHazardEventId = eventId
             hazardStartedAt = SystemClock.uptimeMillis()
@@ -159,8 +164,50 @@ class HudView(context: Context) : View(context) {
         p.style = Paint.Style.FILL
         p.textAlign = Paint.Align.CENTER
         p.typeface = Typeface.DEFAULT_BOLD
-        p.textSize = size * 0.95f
-        c.drawText("!", cx, cy + size * 0.36f, p)
+        when (Monitor.hazardType) {
+            "camera" -> {
+                val box = RectF(cx - size * 0.38f, cy - size * 0.16f, cx + size * 0.38f, cy + size * 0.30f)
+                p.color = Color.YELLOW
+                c.drawRoundRect(box, size * 0.08f, size * 0.08f, p)
+                p.color = Color.BLACK
+                c.drawCircle(cx + size * 0.18f, cy + size * 0.07f, size * 0.11f, p)
+            }
+            "bump" -> {
+                p.color = Color.YELLOW
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = size * 0.12f
+                val hump = Path().apply {
+                    moveTo(cx - size * 0.48f, cy + size * 0.25f)
+                    quadTo(cx, cy - size * 0.55f, cx + size * 0.48f, cy + size * 0.25f)
+                }
+                c.drawPath(hump, p)
+            }
+            "police" -> {
+                p.color = Color.YELLOW
+                val star = Path()
+                for (i in 0 until 10) {
+                    val angle = Math.PI * i / 5.0 - Math.PI / 2.0
+                    val radius = if (i % 2 == 0) size * 0.40f else size * 0.20f
+                    val x = cx + Math.cos(angle).toFloat() * radius
+                    val y = cy + Math.sin(angle).toFloat() * radius
+                    if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
+                }
+                star.close()
+                c.drawPath(star, p)
+            }
+            "roadwork" -> {
+                p.color = Color.YELLOW
+                p.strokeWidth = size * 0.12f
+                c.drawLine(cx - size * 0.45f, cy + size * 0.22f, cx + size * 0.45f, cy + size * 0.22f, p)
+                c.drawLine(cx - size * 0.30f, cy - size * 0.12f, cx - size * 0.12f, cy + size * 0.22f, p)
+                c.drawLine(cx + size * 0.12f, cy - size * 0.12f, cx + size * 0.30f, cy + size * 0.22f, p)
+            }
+            else -> {
+                p.color = Color.YELLOW
+                p.textSize = size * 0.95f
+                c.drawText("!", cx, cy + size * 0.36f, p)
+            }
+        }
 
         p.color = Color.WHITE
         p.textSize = minOf(width, height) * 0.055f
