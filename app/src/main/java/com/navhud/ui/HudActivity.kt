@@ -35,35 +35,29 @@ class HudActivity : AppCompatActivity() {
         hud.frame = it
     }
 
-    private var locationManager: LocationManager? = null
+    private var lm: LocationManager? = null
 
     private val stopReceiver = object : BroadcastReceiver() {
-
-        override fun onReceive(
-            context: Context?,
-            intent: Intent?
-        ) {
+        override fun onReceive(c: Context?, i: Intent?) {
             finish()
         }
     }
 
-    private val locationListener = object : LocationListener {
+    private val locListener = object : LocationListener {
 
-        override fun onLocationChanged(location: Location) {
-
-            hud.speedKmh =
-                if (location.hasSpeed()) {
-                    Math.round(location.speed * 3.6f)
-                } else {
-                    null
-                }
+        override fun onLocationChanged(l: Location) {
+            hud.speedKmh = if (l.hasSpeed()) {
+                Math.round(l.speed * 3.6f)
+            } else {
+                null
+            }
         }
 
         @Deprecated("Deprecated in Java")
         override fun onStatusChanged(
-            provider: String?,
-            status: Int,
-            extras: Bundle?
+            p: String?,
+            s: Int,
+            e: Bundle?
         ) {
         }
     }
@@ -72,24 +66,18 @@ class HudActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         hud = HudView(this)
-
         setContentView(hud)
 
-        WindowCompat.setDecorFitsSystemWindows(
-            window,
-            false
-        )
+        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         window.addFlags(
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         )
 
         if (Build.VERSION.SDK_INT >= 28) {
-
             window.attributes = window.attributes.also {
                 it.layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams
-                        .LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
 
@@ -114,7 +102,6 @@ class HudActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
-
                 override fun handleOnBackPressed() {
                     confirmExit()
                 }
@@ -123,17 +110,14 @@ class HudActivity : AppCompatActivity() {
     }
 
     private fun confirmExit() {
-
         AlertDialog.Builder(this)
             .setTitle("پایان فعالیت")
             .setMessage(
-                "آیا می‌خواهید HUD کاملاً متوقف و بسته شود؟"
+                "آیا می‌خواهید نرم‌افزار کاملاً متوقف و بسته شود؟"
             )
             .setPositiveButton("بله، پایان") { _, _ ->
-
                 Monitor.stopAll(this)
-
-                finish()
+                finishAffinity()
             }
             .setNegativeButton("ادامه فعالیت", null)
             .show()
@@ -159,12 +143,11 @@ class HudActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-
         Monitor.hudForeground = false
 
         NavigationCommandManager.removeListener(listener)
 
-        locationManager?.removeUpdates(locationListener)
+        lm?.removeUpdates(locListener)
 
         super.onPause()
     }
@@ -173,7 +156,6 @@ class HudActivity : AppCompatActivity() {
         isInMultiWindowMode: Boolean,
         newConfig: android.content.res.Configuration
     ) {
-
         super.onMultiWindowModeChanged(
             isInMultiWindowMode,
             newConfig
@@ -183,7 +165,6 @@ class HudActivity : AppCompatActivity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-
         super.onWindowFocusChanged(hasFocus)
 
         if (hasFocus) {
@@ -192,50 +173,42 @@ class HudActivity : AppCompatActivity() {
     }
 
     private fun hideBars() {
-
-        val controller =
-            WindowInsetsControllerCompat(
-                window,
-                window.decorView
-            )
-
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat
-                .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-
-        controller.hide(
-            WindowInsetsCompat.Type.systemBars()
+        val c = WindowInsetsControllerCompat(
+            window,
+            window.decorView
         )
+
+        c.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+
+        c.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     @SuppressLint("MissingPermission")
     private fun startSpeed() {
+        if (!Prefs.showSpeed || !Perms.locationGranted(this)) {
+            return
+        }
 
-        if (!Prefs.showSpeed) return
-        if (!Perms.locationGranted(this)) return
-
-        locationManager =
-            getSystemService(Context.LOCATION_SERVICE)
-                as LocationManager
+        lm = getSystemService(
+            Context.LOCATION_SERVICE
+        ) as LocationManager
 
         try {
-
-            locationManager?.requestLocationUpdates(
+            lm?.requestLocationUpdates(
                 LocationManager.GPS_PROVIDER,
                 1000L,
                 0f,
-                locationListener
+                locListener
             )
-
-        } catch (e: Exception) {
+        } catch (_: Exception) {
         }
     }
 
     override fun onDestroy() {
-
         try {
             unregisterReceiver(stopReceiver)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
         }
 
         window.attributes = window.attributes.also {
