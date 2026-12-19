@@ -187,7 +187,19 @@ class NavigationEngine(
             )
 
             val distance = r.distanceM
-            if (distance != null) current.distance = distance
+            if (distance != null) {
+                val previousDistance = current.distance
+                if (
+                    previousDistance != null &&
+                    distance > previousDistance + cfg.distanceNoiseM
+                ) {
+                    if (holdUntil == 0L) {
+                        holdUntil = now + cfg.postManeuverHoldMs
+                    }
+                } else {
+                    current.distance = distance
+                }
+            }
             if (!r.roadName.isNullOrBlank()) current.roadName = r.roadName
             if (!r.heading.isNullOrBlank()) current.heading = r.heading
 
