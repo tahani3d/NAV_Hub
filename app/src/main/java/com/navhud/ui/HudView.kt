@@ -52,6 +52,12 @@ class HudView(context: Context) : View(context) {
         val speedLimit = Monitor.speedLimitKmh
         val speeding = currentSpeed != null && speedLimit != null && currentSpeed > speedLimit
 
+        if (Monitor.destinationReachedAt > 0L) {
+            drawArrivalMessage(c)
+            postInvalidateDelayed(250L)
+            return
+        }
+
         c.save()
         if (mirror) c.scale(-1f, 1f, width / 2f, height / 2f)
 
@@ -127,6 +133,30 @@ class HudView(context: Context) : View(context) {
         return state
     }
 
+    private fun drawArrivalMessage(canvas: Canvas) {
+        canvas.drawColor(if (navigationMode) 0x66000000 else Color.BLACK)
+        canvas.save()
+        if (mirror) canvas.scale(-1f, 1f, width / 2f, height / 2f)
+
+        val cx = width / 2f
+        val cy = height / 2f
+        val unit = minOf(width, height)
+        val box = RectF(width * 0.07f, cy - unit * 0.15f, width * 0.93f, cy + unit * 0.15f)
+
+        signPaint.reset()
+        signPaint.isAntiAlias = true
+        signPaint.color = 0xE6207A36.toInt()
+        signPaint.style = Paint.Style.FILL
+        canvas.drawRoundRect(box, unit * 0.035f, unit * 0.035f, signPaint)
+
+        signPaint.color = Color.WHITE
+        signPaint.textAlign = Paint.Align.CENTER
+        signPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        signPaint.textSize = unit * 0.075f
+        canvas.drawText("شما به مقصد رسیدید", cx, cy + signPaint.textSize * 0.34f, signPaint)
+        canvas.restore()
+    }
+
     private fun drawRoadName(c: Canvas, roadName: String?) {
         val label = roadName?.trim()?.takeIf { it.isNotEmpty() } ?: return
         textPaint.reset()
@@ -134,11 +164,11 @@ class HudView(context: Context) : View(context) {
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         textPaint.color = Color.rgb(255, 145, 0)
-        var size = minOf(width, height) * if (navigationMode) 0.078f else 0.075f
+        var size = minOf(width, height) * if (navigationMode) 0.156f else 0.150f
         textPaint.textSize = size
         val display = label.take(42)
         val maxWidth = width * 0.90f
-        while (textPaint.measureText(display) > maxWidth && size > minOf(width, height) * 0.042f) {
+        while (textPaint.measureText(display) > maxWidth && size > minOf(width, height) * 0.084f) {
             size *= 0.92f
             textPaint.textSize = size
         }
