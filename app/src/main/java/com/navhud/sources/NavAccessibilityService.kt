@@ -1,4 +1,3 @@
-
 package com.navhud.sources
 
 import android.accessibilityservice.AccessibilityService
@@ -56,12 +55,54 @@ class NavAccessibilityService : AccessibilityService() {
 
         lastScan = now
 
-        scanPackage(packageName)
+        scanPackage(packageName, event)
     }
 
-    private fun scanPackage(packageName: String) {
+    private fun findEventRoot(
+        event: AccessibilityEvent,
+        packageName: String
+    ): AccessibilityNodeInfo? {
+
+        var node = try {
+            event.source
+        } catch (e: Exception) {
+            null
+        } ?: return null
+
+        if (node.packageName?.toString() != packageName) return null
+
+        var depth = 0
+
+        while (depth < 40) {
+
+            val parent = try {
+                node.parent
+            } catch (e: Exception) {
+                null
+            } ?: break
+
+            if (parent.packageName?.toString() != packageName) {
+                break
+            }
+
+            node = parent
+            depth++
+        }
+
+        return node
+    }
+
+    private fun scanPackage(
+        packageName: String,
+        event: AccessibilityEvent
+    ) {
 
         val roots = ArrayList<AccessibilityNodeInfo>()
+
+        // Prefer the event source because the active window may belong to the HUD.
+        findEventRoot(event, packageName)?.let {
+            roots.add(it)
+        }
 
         try {
 
@@ -69,7 +110,8 @@ class NavAccessibilityService : AccessibilityService() {
 
             if (
                 activeRoot != null &&
-                activeRoot.packageName?.toString() == packageName
+                activeRoot.packageName?.toString() == packageName &&
+                roots.none { it == activeRoot }
             ) {
                 roots.add(activeRoot)
             }
@@ -78,32 +120,33 @@ class NavAccessibilityService : AccessibilityService() {
             Log.e("NavHUD", "Active window scan failed", e)
         }
 
-        if (roots.isEmpty()) {
+        try {
 
-            try {
+            for (window in windows) {
 
-                for (window in windows) {
-
-                    val root = try {
-                        window.root
-                    } catch (e: Exception) {
-                        null
-                    }
-
-                    if (
-                        root != null &&
-                        root.packageName?.toString() == packageName
-                    ) {
-                        roots.add(root)
-                    }
+                val root = try {
+                    window.root
+                } catch (e: Exception) {
+                    null
                 }
 
-            } catch (e: Exception) {
-                Log.e("NavHUD", "Window scan failed", e)
+                if (
+                    root != null &&
+                    root.packageName?.toString() == packageName &&
+                    roots.none { it == root }
+                ) {
+                    roots.add(root)
+                }
             }
+
+        } catch (e: Exception) {
+            Log.e("NavHUD", "Window scan failed", e)
         }
 
-        if (roots.isEmpty()) return
+        if (roots.isEmpty()) {
+            Log.d("NavHUD", "No accessible window for " + packageName)
+            return
+        }
 
         val lines = ArrayList<String>()
 
@@ -113,7 +156,10 @@ class NavAccessibilityService : AccessibilityService() {
             )
         }
 
-        if (lines.isEmpty()) return
+        if (lines.isEmpty()) {
+            Log.d("NavHUD", "No readable text from " + packageName)
+            return
+        }
 
         val parsed = TextAnalyzer.analyze(lines) ?: return
 
