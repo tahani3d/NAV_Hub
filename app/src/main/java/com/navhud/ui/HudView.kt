@@ -14,7 +14,7 @@ class HudView(context: Context) : View(context) {
     var frame: HudFrame = HudFrame.BLANK
         set(v) { field = v; invalidate() }
     var arrowColor: Int = HudColors.ALL[0]
-        set(v) { field = v; arrowPaint.color = v; textPaint.color = v; invalidate() }
+        set(v) { field = v; arrowPaint.color = v; invalidate() }
     var mirror = false
         set(v) { field = v; invalidate() }
     var navigationMode = false
@@ -32,11 +32,7 @@ class HudView(context: Context) : View(context) {
         strokeWidth = ArrowShapes.STROKE
         color = arrowColor
     }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.DEFAULT_BOLD
-        color = arrowColor
-    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val signPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var lastHazardEventId = -1L
     private var hazardStartedAt = 0L
@@ -52,14 +48,17 @@ class HudView(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         val hazard = currentHazardState(now)
         val f = frame
+        val currentSpeed = speedKmh ?: Monitor.currentSpeedKmh
+        val speedLimit = Monitor.speedLimitKmh
+        val speeding = currentSpeed != null && speedLimit != null && currentSpeed > speedLimit
 
         c.save()
         if (mirror) c.scale(-1f, 1f, width / 2f, height / 2f)
 
-        drawSpeedLimit(c)
+        drawSpeedLimit(c, speedLimit)
 
         val cmd = f.command
-        if (cmd != null) {
+        if (cmd != null && !speeding) {
             val shape = ArrowShapes.get(cmd, f.roundDir)
             val placement = ArrowLayout.fit(
                 shape.bounds.width(),
@@ -83,23 +82,33 @@ class HudView(context: Context) : View(context) {
                 val n = f.exitNumber
                 val ring = shape.ringCenter
                 if (showExit && n != null && ring != null && cmd == Command.ROUNDABOUT_ENTER) {
-                    val p = Paint(textPaint).apply {
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         style = Paint.Style.FILL
                         textSize = 26f
                         color = arrowColor
+                        textAlign = Paint.Align.CENTER
+                        typeface = Typeface.DEFAULT_BOLD
                     }
                     c.drawText(n.toString(), ring.x, ring.y + 9f, p)
                 }
                 c.restore()
             }
-
-            drawRoadName(c, f.roadName)
         }
+
+        val road = f.roadName?.takeIf { it.isNotBlank() } ?: Monitor.roadName
+        drawRoadName(c, road)
 
         c.restore()
 
-        if (hazard.active && hazard.warningOn) drawHazardAlert(c)
+        if (speeding) {
+            drawSpeedingAlert(c, currentSpeed!!, now)
+            postInvalidateDelayed(250L)
+        } else if (hazard.active && hazard.warningOn) {
+            drawHazardAlert(c)
+        }
+
         if (f.flashing || hazard.active) postInvalidateDelayed(30L)
+        else if (Monitor.active) postInvalidateDelayed(500L)
     }
 
     private fun currentHazardState(now: Long): HazardFlashClock.State {
@@ -117,34 +126,80 @@ class HudView(context: Context) : View(context) {
 
     private fun drawRoadName(c: Canvas, roadName: String?) {
         val label = roadName?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        textPaint.color = Color.WHITE
-        textPaint.textSize = minOf(width, height) * if (navigationMode) 0.042f else 0.036f
+        textPaint.reset()
+        textPaint.isAntiAlias = true
         textPaint.textAlign = Paint.Align.CENTER
-        c.drawText(label.take(48), width / 2f, height * if (navigationMode) 0.79f else 0.735f, textPaint)
-        textPaint.color = arrowColor
+        textPaint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        textPaint.color = Color.rgb(255, 145, 0)
+        var size = minOf(width, height) * if (navigationMode) 0.058f else 0.052f
+        textPaint.textSize = size
+        val display = label.take(42)
+        val maxWidth = width * 0.90f
+        while (textPaint.measureText(display) > maxWidth && size > minOf(width, height) * 0.034f) {
+            size *= 0.92f
+            textPaint.textSize = size
+        }
+        textPaint.setShadowLayer(5f, 2f, 2f, Color.BLACK)
+        val y = height * if (navigationMode) 0.84f else 0.80f
+        c.drawText(display, width / 2f, y, textPaint)
+        textPaint.clearShadowLayer()
     }
 
-    private fun drawSpeedLimit(c: Canvas) {
-        val limit = Monitor.speedLimitKmh ?: return
-        val radius = minOf(width, height) * 0.052f
-        val cx = width - radius - minOf(width, height) * 0.045f
-        val cy = radius + minOf(width, height) * 0.045f
+    private fun drawSpeedLimit(c: Canvas, limit: Int?) {
+        if (limit == null) return
+        val unit = minOf(width, height)
+        val radius = unit * 0.060f
+        val cx = radius + unit * 0.045f
+        val cy = radius + unit * 0.045f
 
+        signPaint.reset()
+        signPaint.isAntiAlias = true
         signPaint.style = Paint.Style.FILL
         signPaint.color = Color.WHITE
         c.drawCircle(cx, cy, radius, signPaint)
 
         signPaint.style = Paint.Style.STROKE
-        signPaint.strokeWidth = radius * 0.14f
+        signPaint.strokeWidth = radius * 0.17f
         signPaint.color = Color.RED
         c.drawCircle(cx, cy, radius * 0.91f, signPaint)
 
         signPaint.style = Paint.Style.FILL
         signPaint.color = Color.BLACK
         signPaint.textAlign = Paint.Align.CENTER
-        signPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        signPaint.textSize = radius * 0.86f
+        signPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        signPaint.textSize = radius * 0.92f
         c.drawText(limit.toString(), cx, cy + signPaint.textSize * 0.34f, signPaint)
+    }
+
+    private fun drawSpeedingAlert(c: Canvas, speed: Int, now: Long) {
+        val visible = (now / 500L) % 2L == 0L
+        if (!visible) return
+
+        val unit = minOf(width, height)
+        val cx = width / 2f
+        val cy = height / 2f
+        val radius = unit * 0.19f
+
+        signPaint.reset()
+        signPaint.isAntiAlias = true
+        signPaint.style = Paint.Style.FILL
+        signPaint.color = Color.RED
+        c.drawCircle(cx, cy, radius, signPaint)
+
+        signPaint.style = Paint.Style.STROKE
+        signPaint.strokeWidth = unit * 0.009f
+        signPaint.color = Color.WHITE
+        c.drawCircle(cx, cy, radius * 0.91f, signPaint)
+
+        signPaint.style = Paint.Style.FILL
+        signPaint.textAlign = Paint.Align.CENTER
+        signPaint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        signPaint.color = Color.WHITE
+        signPaint.textSize = radius * 0.94f
+        c.drawText(speed.toString(), cx, cy + signPaint.textSize * 0.34f, signPaint)
+
+        signPaint.textSize = unit * 0.045f
+        c.drawText("سرعت غیرمجاز", cx, cy + radius * 1.32f, signPaint)
     }
 
     private fun drawHazardAlert(c: Canvas) {
