@@ -11,8 +11,8 @@ android {
         applicationId = "com.navhud"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
     }
 
     buildTypes {
@@ -36,6 +36,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     // Bundled (offline) ML Kit text recognition - Latin script model ships inside the APK.
-    implementation("com.google.mlkit:text-recognition:16.0.0")
+    implementation("com.google.mlkit:text-recognition:16.0.0")\n    implementation("cz.adaptech.tesseract4android:tesseract4android:4.7.0")
     testImplementation("junit:junit:4.13.2")
 }
