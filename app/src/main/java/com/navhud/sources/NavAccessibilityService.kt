@@ -2,15 +2,21 @@ package com.navhud.sources
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.navhud.HudColors
 import com.navhud.Monitor
+import com.navhud.Prefs
 import com.navhud.engine.*
+import com.navhud.ui.HudView
 
 class NavAccessibilityService : AccessibilityService() {
 
@@ -19,10 +25,18 @@ class NavAccessibilityService : AccessibilityService() {
     private var lastSubmit = 0L
     private var lastNoTextLog = 0L
     private val scanHandler = Handler(Looper.getMainLooper())
+    private var overlayView: HudView? = null
+    private var overlayListener: ((HudFrame) -> Unit)? = null
+    private var windowManager: WindowManager? = null
 
     private val periodicScan = object : Runnable {
         override fun run() {
-            if (Monitor.active) scanVisibleNavigationWindows()
+            if (Monitor.active) {
+                ensureNavigationOverlay()
+                scanVisibleNavigationWindows()
+            } else {
+                removeNavigationOverlay()
+            }
             scanHandler.postDelayed(this, 1000L)
         }
     }
@@ -43,14 +57,16 @@ class NavAccessibilityService : AccessibilityService() {
         } catch (e: Exception) {
             Log.e("NavHUD", "Could not configure accessibility service", e)
         }
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         Monitor.accessibilityConnected = true
         scanHandler.removeCallbacks(periodicScan)
-        scanHandler.postDelayed(periodicScan, 1000L)
+        scanHandler.post(periodicScan)
         Log.d("NavHUD", "Accessibility service connected; one-second polling enabled")
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         scanHandler.removeCallbacks(periodicScan)
+        removeNavigationOverlay()
         Monitor.accessibilityConnected = false
         return super.onUnbind(intent)
     }
@@ -58,8 +74,77 @@ class NavAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {
     }
 
+    private fun ensureNavigationOverlay() {
+        if (!Monitor.active || !Monitor.navigationMode) {
+            removeNavigationOverlay()
+            return
+        }
+
+        val existing = overlayView
+        if (existing != null) {
+            existing.navigationMode = true
+            existing.mirror = Prefs.mirror
+            existing.arrowColor = HudColors.ALL[Prefs.colorIndex]
+            existing.showDistance = Prefs.showDistance
+            existing.showSpeed = Prefs.showSpeed
+            existing.showExit = Prefs.showExit
+            return
+        }
+
+        try {
+            val view = HudView(this).apply {
+                navigationMode = true
+                mirror = Prefs.mirror
+                arrowColor = HudColors.ALL[Prefs.colorIndex]
+                showDistance = Prefs.showDistance
+                showSpeed = Prefs.showSpeed
+                showExit = Prefs.showExit
+                frame = NavigationCommandManager.engine.frame()
+            }
+
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_STABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+            }
+
+            windowManager?.addView(view, params)
+            overlayView = view
+            val listener: (HudFrame) -> Unit = { view.frame = it }
+            overlayListener = listener
+            NavigationCommandManager.addListener(listener)
+            Log.d("NavHUD", "Transparent navigation overlay attached")
+        } catch (e: Exception) {
+            Log.e("NavHUD", "Could not attach navigation overlay", e)
+        }
+    }
+
+    private fun removeNavigationOverlay() {
+        val listener = overlayListener
+        if (listener != null) NavigationCommandManager.removeListener(listener)
+        overlayListener = null
+
+        val view = overlayView
+        if (view != null) {
+            try {
+                windowManager?.removeViewImmediate(view)
+            } catch (_: Exception) {
+            }
+        }
+        overlayView = null
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (!Monitor.active || event == null) return
+        ensureNavigationOverlay()
 
         var packageName = event.packageName?.toString()
         if (packageName.isNullOrEmpty()) {
@@ -232,6 +317,7 @@ class NavAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         scanHandler.removeCallbacks(periodicScan)
+        removeNavigationOverlay()
         Monitor.accessibilityConnected = false
         super.onDestroy()
     }
