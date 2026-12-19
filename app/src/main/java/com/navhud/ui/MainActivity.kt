@@ -1,5 +1,6 @@
 package com.navhud.ui
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
@@ -13,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.navhud.HudColors
 import com.navhud.Monitor
 import com.navhud.MonitorService
+import com.navhud.Perms
 import com.navhud.Prefs
 import com.navhud.R
 import com.navhud.engine.NavigationCommandManager
@@ -21,6 +23,12 @@ import com.navhud.sources.ScreenCaptureService
 class MainActivity : AppCompatActivity() {
 
     private var pendingNavigationMode = false
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        continueStartMode()
+    }
 
     private val captureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -87,6 +95,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun startMode(navigationMode: Boolean) {
         pendingNavigationMode = navigationMode
+        if (!Perms.locationGranted(this)) {
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            return
+        }
+        continueStartMode()
+    }
+
+    private fun continueStartMode() {
+        val navigationMode = pendingNavigationMode
         if (navigationMode && Prefs.ocrEnabled) {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             captureLauncher.launch(manager.createScreenCaptureIntent())
