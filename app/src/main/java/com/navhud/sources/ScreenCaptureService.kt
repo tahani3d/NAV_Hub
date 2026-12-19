@@ -77,9 +77,9 @@ class ScreenCaptureService : Service() {
         }, handler)
 
         val dm = resources.displayMetrics
-        val w = (dm.widthPixels / 2).coerceAtLeast(240)
-        val h = (dm.heightPixels / 2).coerceAtLeast(240)
-        val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        val w = (dm.widthPixels * 3 / 4).coerceAtLeast(320)
+        val h = (dm.heightPixels * 3 / 4).coerceAtLeast(480)
+        val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
         reader = r
         display = proj.createVirtualDisplay("hud-ocr", w, h, dm.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, handler)
@@ -130,7 +130,7 @@ class ScreenCaptureService : Service() {
         val img = rd.acquireLatestImage() ?: return
         try {
             val now = SystemClock.uptimeMillis()
-            if (!Monitor.active || Monitor.hudFullScreen || now - lastOcr < 300 || busy.get()) return
+            if (!Monitor.active || Monitor.hudFullScreen || now - lastOcr < 200 || busy.get()) return
 
             val plane = img.planes[0]
             val rowPad = plane.rowStride - plane.pixelStride * img.width
@@ -140,8 +140,8 @@ class ScreenCaptureService : Service() {
             if (full !== bmp) full.recycle()
 
             var hash = 17L
-            val sx = (bmp.width / 32).coerceAtLeast(1)
-            val sy = (bmp.height / 32).coerceAtLeast(1)
+            val sx = (bmp.width / 16).coerceAtLeast(1)
+            val sy = (bmp.height / 16).coerceAtLeast(1)
             var y = 0
             while (y < bmp.height) {
                 var x = 0
