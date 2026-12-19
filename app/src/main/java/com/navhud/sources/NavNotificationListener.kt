@@ -1,3 +1,4 @@
+
 package com.navhud.sources
 
 import android.app.Notification
@@ -5,73 +6,151 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import com.navhud.Monitor
 import com.navhud.engine.*
 
 class NavNotificationListener : NotificationListenerService() {
-    private val h = Handler(Looper.getMainLooper())
-    private val removalChecks = HashMap<String, Runnable>()
+
+    private val handler = Handler(Looper.getMainLooper())
 
     private val heartbeat = object : Runnable {
+
         override fun run() {
-            if (Monitor.listenerConnected) {
-                if (Monitor.active) try {
-                    activeNotifications?.forEach { sbn -> if (isNav(sbn)) handle(sbn, heartbeat = true) }
-                } catch (_: Exception) {}
-                h.postDelayed(this, 1000)
+
+            if (!Monitor.listenerConnected) return
+
+            if (Monitor.active) {
+
+                try {
+
+                    activeNotifications?.forEach { notification ->
+                        handle(notification, true)
+                    }
+
+                } catch (e: Exception) {
+                    Log.e("NavHUD", "Notification heartbeat failed", e)
+                }
             }
+
+            handler.postDelayed(this, 1000)
         }
     }
 
-    override fun onListenerConnected() { Monitor.listenerConnected = true; h.post(heartbeat) }
-    override fun onListenerDisconnected() { Monitor.listenerConnected = false; h.removeCallbacks(heartbeat) }
+    override fun onListenerConnected() {
+        super.onListenerConnected()
 
-    private fun isNav(sbn: StatusBarNotification): Boolean =
-        KnownNavApps.isNav(sbn.packageName) || sbn.notification.category == Notification.CATEGORY_NAVIGATION
+        Monitor.listenerConnected = true
 
-    private fun texts(n: Notification): List<String> {
-        val e = n.extras
-        return listOfNotNull(
-            e.getCharSequence(Notification.EXTRA_TITLE), e.getCharSequence(Notification.EXTRA_TEXT),
-            e.getCharSequence(Notification.EXTRA_SUB_TEXT), e.getCharSequence(Notification.EXTRA_BIG_TEXT),
-            e.getCharSequence(Notification.EXTRA_INFO_TEXT)
-        ).map { it.toString() } + (e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it.toString() } ?: emptyList())
+        handler.removeCallbacks(heartbeat)
+        handler.post(heartbeat)
+
+        Log.d("NavHUD", "Notification listener connected")
     }
 
-    private fun handle(sbn: StatusBarNotification, heartbeat: Boolean) {
-        val p = TextAnalyzer.analyze(texts(sbn.notification)) ?: return
-        Monitor.activeNavPkg = sbn.packageName
-        val ts = minOf(sbn.postTime, System.currentTimeMillis())
+    override fun onListenerDisconnected() {
+        Monitor.listenerConnected = false
+        handler.removeCallbacks(heartbeat)
+        super.onListenerDisconnected()
+    }
+
+    private fun extractTexts(
+        notification: Notification
+    ): List<String> {
+
+        val extras = notification.extras
+        val result = ArrayList<String>()
+
+        val fields = listOf(
+            Notification.EXTRA_TITLE,
+            Notification.EXTRA_TEXT,
+            Notification.EXTRA_SUB_TEXT,
+            Notification.EXTRA_BIG_TEXT,
+            Notification.EXTRA_INFO_TEXT
+        )
+
+        for (field in fields) {
+
+            val value = extras.getCharSequence(field)
+
+            if (!value.isNullOrBlank()) {
+                result.add(value.toString())
+            }
+        }
+
+        val lines = extras.getCharSequenceArray(
+            Notification.EXTRA_TEXT_LINES
+        )
+
+        if (lines != null) {
+            for (line in lines) {
+                if (!line.isNullOrBlank()) {
+                    result.add(line.toString())
+                }
+            }
+        }
+
+        return result
+    }
+
+    private fun handle(
+        sbn: StatusBarNotification,
+        isHeartbeat: Boolean
+    ) {
+
+        if (!Monitor.active) return
+
+        val packageName = sbn.packageName
+
+        if (KnownNavApps.isExcluded(packageName)) return
+
+        val texts = try {
+            extractTexts(sbn.notification)
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+        if (texts.isEmpty()) return
+
+        val parsed = TextAnalyzer.analyze(texts) ?: return
+
+        Monitor.activeNavPkg = packageName
+
         NavigationCommandManager.submit(
             NavResult(
-                command = p.command, status = p.status, distanceM = p.distanceM,
-                source = SourceType.NOTIFICATION, sourceApp = sbn.packageName,
-                timestamp = ts, confidence = p.confidence,
-                roundDir = p.roundDir, exitNumber = p.exitNumber, heartbeat = heartbeat
+                command = parsed.command,
+                status = parsed.status,
+                distanceM = parsed.distanceM,
+                source = SourceType.NOTIFICATION,
+                sourceApp = packageName,
+                timestamp = System.currentTimeMillis(),
+                confidence = parsed.confidence,
+                roundDir = parsed.roundDir,
+                exitNumber = parsed.exitNumber,
+                heartbeat = isHeartbeat
             )
         )
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn == null || !Monitor.active || !isNav(sbn)) return
-        removalChecks.remove(sbn.packageName)?.let { h.removeCallbacks(it) }
-        handle(sbn, heartbeat = false)
+    override fun onNotificationPosted(
+        sbn: StatusBarNotification?
+    ) {
+
+        if (sbn == null) return
+        if (!Monitor.active) return
+
+        handle(sbn, false)
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        if (sbn == null || !Monitor.active || !isNav(sbn)) return
-        // Navigation apps often cancel + repost on every update; only report "ended" if nothing comes back.
-        val pkg = sbn.packageName
-        removalChecks.remove(pkg)?.let { h.removeCallbacks(it) }
-        val r = Runnable {
-            val still = try { activeNotifications?.any { it.packageName == pkg && isNav(it) } == true } catch (_: Exception) { false }
-            if (!still) NavigationCommandManager.submit(
-                NavResult(null, NavStatus.ENDED, null, SourceType.NOTIFICATION, pkg,
-                    System.currentTimeMillis(), 0.75f)
-            )
-            removalChecks.remove(pkg)
-        }
-        removalChecks[pkg] = r
-        h.postDelayed(r, 2000)
+    override fun onNotificationRemoved(
+        sbn: StatusBarNotification?
+    ) {
+        // Keep the last valid arrow when a navigation notification disappears.
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(heartbeat)
+        Monitor.listenerConnected = false
+        super.onDestroy()
     }
 }
