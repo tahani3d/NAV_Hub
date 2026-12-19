@@ -83,6 +83,7 @@ object Monitor {
     fun stopAll(ctx: Context) {
         active = false
         navigationMode = false
+        Prefs.navigationMode = false
         hudFullScreen = false
         ctx.stopService(Intent(ctx, MonitorService::class.java))
         ctx.stopService(Intent(ctx, com.navhud.sources.ScreenCaptureService::class.java))
