@@ -27,6 +27,14 @@ jobs:
         with:
           gradle-version: 8.7
 
+      - name: Download offline Persian OCR model
+        run: |
+          mkdir -p app/src/main/assets/tessdata
+          curl --fail --location --retry 3 \
+            https://github.com/tesseract-ocr/tessdata_fast/raw/refs/heads/main/fas.traineddata \
+            --output app/src/main/assets/tessdata/fas.traineddata
+          test -s app/src/main/assets/tessdata/fas.traineddata
+
       - name: Normalize and validate all Android XML files
         run: |
           python3 - <<'PY'
