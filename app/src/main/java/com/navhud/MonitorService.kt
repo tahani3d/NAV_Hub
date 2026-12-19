@@ -70,6 +70,8 @@ class MonitorService : Service() {
         )
 
         Monitor.active = true
+        Monitor.navigationMode = Prefs.navigationMode
+        Monitor.hudFullScreen = false
 
         if (
             microphoneAvailable &&
