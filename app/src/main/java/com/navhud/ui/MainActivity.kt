@@ -58,6 +58,25 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
+        val settingsButton = android.widget.Button(this).apply {
+            text = getString(R.string.settings)
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(0xFF333333.toInt())
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+            }
+        }
+        root.addView(
+            settingsButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(56)
+            ).apply {
+                topMargin = dp(12)
+            }
+        )
+
         setContentView(root)
     }
 
