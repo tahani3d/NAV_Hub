@@ -117,13 +117,21 @@ class ScreenCaptureService : Service() {
 
     private fun recognizePersian(bitmap: Bitmap): List<String> {
         val api = persianOcr ?: return emptyList()
+        var crop: Bitmap? = null
+        var enlarged: Bitmap? = null
         return try {
-            api.setImage(bitmap)
+            val cropHeight = (bitmap.height * 0.68f).toInt().coerceAtLeast(1)
+            crop = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, cropHeight)
+            enlarged = Bitmap.createScaledBitmap(crop, crop.width * 3 / 2, crop.height * 3 / 2, true)
+            api.setImage(enlarged)
             val text = api.getUTF8Text() ?: ""
             text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         } catch (e: Exception) {
             Log.e("NavHUD", "Persian OCR frame failed", e)
             emptyList()
+        } finally {
+            if (enlarged != null && enlarged !== crop) enlarged.recycle()
+            crop?.recycle()
         }
     }
 
