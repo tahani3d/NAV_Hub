@@ -33,8 +33,25 @@ class HudView(context: Context) : View(context) {
     private fun infoLines(f: HudFrame): List<String> {
         if (f.command == null) return emptyList()
         val lines = ArrayList<String>()
-        if (!f.roadName.isNullOrBlank()) lines.add(f.roadName!!)
-        if (!f.heading.isNullOrBlank()) lines.add(f.heading!!)
+        if (!f.roadName.isNullOrBlank()) {
+            lines.add(context.getString(com.navhud.R.string.road_label, f.roadName!!))
+        }
+        if (!f.heading.isNullOrBlank()) {
+            lines.add(context.getString(com.navhud.R.string.heading_label, f.heading!!))
+        }
+        val direction = when (f.command) {
+            Command.LEFT -> context.getString(com.navhud.R.string.dir_left)
+            Command.RIGHT -> context.getString(com.navhud.R.string.dir_right)
+            Command.SLIGHT_LEFT -> context.getString(com.navhud.R.string.dir_slight_left)
+            Command.SLIGHT_RIGHT -> context.getString(com.navhud.R.string.dir_slight_right)
+            Command.UTURN_LEFT -> context.getString(com.navhud.R.string.dir_uturn_left)
+            Command.UTURN_RIGHT -> context.getString(com.navhud.R.string.dir_uturn_right)
+            Command.STRAIGHT -> context.getString(com.navhud.R.string.dir_straight)
+            Command.ROUNDABOUT_ENTER -> context.getString(com.navhud.R.string.dir_roundabout)
+            Command.ROUNDABOUT_EXIT -> context.getString(com.navhud.R.string.dir_roundabout_exit)
+            null -> ""
+        }
+        if (direction.isNotEmpty()) lines.add(direction)
         val details = ArrayList<String>()
         if (showDistance) f.distanceM?.let { details.add(if (it >= 1000) String.format("%.1f km", it / 1000f) else "$it m") }
         if (showSpeed) speedKmh?.let { details.add("$it km/h") }
