@@ -82,5 +82,15 @@ class PhraseDictionaryTest {
         assertNull(PhraseDictionary.extractDistance("5 min"))
     }
 
+    @Test fun roadAndCompassMetadata() {
+        val english = TextAnalyzer.analyze(listOf("Turn left onto Main Street", "Head north"))!!
+        assertEquals("Main Street", english.roadName)
+        assertEquals("north", english.heading)
+
+        val persian = TextAnalyzer.analyze(listOf("به خیابان آزادی بپیچید", "به سمت شمال حرکت کنید"))!!
+        assertEquals("خیابان آزادی", persian.roadName)
+        assertEquals("شمال", persian.heading)
+    }
+
     @Test fun noInstruction() { assertNull(PhraseDictionary.parse("Good morning")) }
 }
