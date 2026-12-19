@@ -109,6 +109,7 @@ class ScreenCaptureService : Service() {
             recognizer!!.process(InputImage.fromBitmap(bmp, 0))
                 .addOnSuccessListener { t ->
                     val lines = t.textBlocks.flatMap { b -> b.lines.map { it.text } }
+                    Monitor.updateVisualHints(lines)
                     val p = TextAnalyzer.analyze(lines)
                     lastParsed = p
                     if (p != null) submit(p, captureTs, false)
