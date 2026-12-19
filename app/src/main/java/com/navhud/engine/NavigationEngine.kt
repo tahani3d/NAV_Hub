@@ -1,22 +1,23 @@
+
 package com.navhud.engine
 
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Pure (Android-free) decision engine + HUD state machine. All timing goes through [clock] so it is unit-testable.
- *
- * Responsibilities: stale rejection, out-of-order rejection, duplicate detection, source reliability,
- * multi-source agreement, conflict resolution, anti-flicker, 50 m flashing, post-maneuver 5 s hold, expiry.
- */
 class NavigationEngine(
     private val cfg: EngineConfig = EngineConfig(),
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
+
     private class Active(
-        val command: Command, val roundDir: RoundDir, val exitNumber: Int?,
-        var distance: Int?, var confidence: Float, val source: SourceType,
-        var lastRefresh: Long, var changedAt: Long
+        val command: Command,
+        val roundDir: RoundDir,
+        val exitNumber: Int?,
+        var distance: Int?,
+        var confidence: Float,
+        val source: SourceType,
+        var lastRefresh: Long,
+        var changedAt: Long
     )
 
     private var cur: Active? = null
@@ -24,150 +25,344 @@ class NavigationEngine(
     private var holdUntil = 0L
     private var status = NavStatus.NO_INSTRUCTION
     private var lastAcceptedTs = 0L
+
     private val recent = ArrayList<NavResult>()
+
     private var lastFrame = HudFrame.BLANK
 
     @Synchronized
     fun reset() {
-        cur = null; pending = null; holdUntil = 0L; status = NavStatus.NO_INSTRUCTION
-        lastAcceptedTs = 0L; recent.clear(); lastFrame = HudFrame.BLANK
+        cur = null
+        pending = null
+        holdUntil = 0L
+        status = NavStatus.NO_INSTRUCTION
+        lastAcceptedTs = 0L
+        recent.clear()
+        lastFrame = HudFrame.BLANK
     }
 
     @Synchronized
     fun submit(r: NavResult): Decision {
-        val d = decide(r)
-        r.decision = d
-        return d
+
+        val decision = decide(r)
+
+        r.decision = decision
+
+        return decision
     }
 
-    private fun isNear(a: Active) =
-        a.command != Command.STRAIGHT && a.distance != null && a.distance!! <= cfg.flashDistanceM
+    private fun isNear(active: Active): Boolean {
 
-    private fun sameManeuver(a: Active, c: Command, rd: RoundDir, dist: Int?): Boolean {
-        if (a.command != c) return false
-        if (c == Command.ROUNDABOUT_ENTER && rd != RoundDir.UNKNOWN && a.roundDir != RoundDir.UNKNOWN && rd != a.roundDir) return false
-        val ad = a.distance
-        // distance grew noticeably -> this is the next maneuver of the same kind
-        if (dist != null && ad != null && dist > ad + cfg.distanceNoiseM) return false
+        return active.command != Command.STRAIGHT &&
+            active.distance != null &&
+            active.distance!! <= cfg.flashDistanceM
+    }
+
+    private fun sameManeuver(
+        active: Active,
+        command: Command,
+        roundDir: RoundDir,
+        distance: Int?
+    ): Boolean {
+
+        if (active.command != command) return false
+
+        if (
+            command == Command.ROUNDABOUT_ENTER &&
+            roundDir != RoundDir.UNKNOWN &&
+            active.roundDir != RoundDir.UNKNOWN &&
+            roundDir != active.roundDir
+        ) {
+            return false
+        }
+
+        val oldDistance = active.distance
+
+        if (
+            distance != null &&
+            oldDistance != null &&
+            distance > oldDistance + cfg.distanceNoiseM
+        ) {
+            return false
+        }
+
         return true
     }
 
     private fun decide(r: NavResult): Decision {
+
         val now = clock()
 
         if (r.heartbeat) {
-            val c = r.command ?: return Decision.IGNORED_HEARTBEAT
-            var hit = false
-            cur?.let { if (it.command == c) { it.lastRefresh = now; hit = true } }
-            pending?.let { if (it.command == c) { it.lastRefresh = now; hit = true } }
-            return if (hit) Decision.HEARTBEAT else Decision.IGNORED_HEARTBEAT
-        }
 
-        if (now - r.timestamp > cfg.maxAgeMs) return Decision.REJECTED_STALE
-        if (r.timestamp + cfg.reorderToleranceMs < lastAcceptedTs) return Decision.REJECTED_OUT_OF_ORDER
+            val command = r.command
+                ?: return Decision.IGNORED_HEARTBEAT
 
-        // multi-source agreement
-        recent.removeAll { now - it.timestamp > cfg.agreementWindowMs }
-        var conf = r.confidence * cfg.rel(r.source)
-        val agrees = recent.any { it.source != r.source && it.command == r.command && it.status == r.status }
-        if (agrees) conf = min(1f, conf + cfg.agreementBonus)
-        recent.add(r)
-        if (conf < cfg.minConfidence) return Decision.REJECTED_LOW_CONFIDENCE
+            var found = false
 
-        return if (r.command == null) applyStatus(r, now, conf, agrees) else applyCommand(r, now, conf, agrees)
-    }
-
-    private fun applyStatus(r: NavResult, now: Long, conf: Float, agrees: Boolean): Decision {
-        val st = r.status ?: return Decision.IGNORED_HEARTBEAT
-        if (st == NavStatus.ACTIVE) return Decision.IGNORED_HEARTBEAT
-        val a = cur
-        if (st == NavStatus.NO_INSTRUCTION && a != null && !agrees) {
-            if (now - a.changedAt < cfg.flickerHoldMs && conf < a.confidence + cfg.switchMargin) return Decision.REJECTED_CONFLICT
-            if (cfg.rel(a.source) > cfg.rel(r.source) && now - a.lastRefresh < cfg.sourceFreshMs) return Decision.REJECTED_CONFLICT
-        }
-        cur = null; pending = null; holdUntil = 0L
-        status = st
-        lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
-        return Decision.STATUS_APPLIED
-    }
-
-    private fun applyCommand(r: NavResult, now: Long, conf: Float, agrees: Boolean): Decision {
-        val c = r.command!!
-        val a = cur
-
-        // 1) refresh of the current maneuver (duplicate)
-        if (a != null && sameManeuver(a, c, r.roundDir, r.distanceM)) {
-            a.lastRefresh = now
-            a.confidence = max(a.confidence, conf)
-            lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
-            val d = r.distanceM
-            if (d != null && (a.distance == null || d < a.distance!!)) { a.distance = d; return Decision.ACCEPTED }
-            return Decision.DUPLICATE
-        }
-
-        // 2) refresh / promotion of the pending (next) maneuver during the post-maneuver hold
-        val p = pending
-        if (p != null && sameManeuver(p, c, r.roundDir, r.distanceM)) {
-            p.lastRefresh = now
-            val d = r.distanceM
-            if (d != null && (p.distance == null || d < p.distance!!)) p.distance = d
-            lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
-            if (p.distance != null && p.distance!! <= cfg.flashDistanceM) {
-                p.changedAt = now; cur = p; pending = null; holdUntil = 0L
-                return Decision.ACCEPTED
+            cur?.let {
+                if (it.command == command) {
+                    it.lastRefresh = now
+                    found = true
+                }
             }
-            return Decision.DUPLICATE
+
+            pending?.let {
+                if (it.command == command) {
+                    it.lastRefresh = now
+                    found = true
+                }
+            }
+
+            return if (found) {
+                Decision.HEARTBEAT
+            } else {
+                Decision.IGNORED_HEARTBEAT
+            }
         }
 
-        // 3) a different maneuver: conflict / anti-flicker checks against what is on screen
-        if (a != null && !agrees) {
-            if (now - a.changedAt < cfg.flickerHoldMs && conf < a.confidence + cfg.switchMargin) return Decision.REJECTED_CONFLICT
-            if (cfg.rel(a.source) > cfg.rel(r.source) && now - a.lastRefresh < cfg.sourceFreshMs) return Decision.REJECTED_CONFLICT
+        if (now - r.timestamp > cfg.maxAgeMs) {
+            return Decision.REJECTED_STALE
         }
 
-        val cand = Active(c, r.roundDir, r.exitNumber, r.distanceM, conf, r.source, now, now)
-        lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
-        status = NavStatus.ACTIVE
+        if (r.timestamp + cfg.reorderToleranceMs < lastAcceptedTs) {
+            return Decision.REJECTED_OUT_OF_ORDER
+        }
 
-        val candNear = cand.distance != null && cand.distance!! <= cfg.flashDistanceM
-        if (a != null && isNear(a) && !candNear) {
-            // The previous maneuver was just reached and the next one is still far (or unknown distance):
-            // keep flashing the previous arrow for at most postManeuverHoldMs.
-            pending = cand
-            if (holdUntil == 0L) holdUntil = now + cfg.postManeuverHoldMs
+        recent.removeAll {
+            now - it.timestamp > cfg.agreementWindowMs
+        }
+
+        var confidence = r.confidence * cfg.rel(r.source)
+
+        val agrees = recent.any {
+            it.source != r.source &&
+                it.command == r.command &&
+                it.status == r.status
+        }
+
+        if (agrees) {
+            confidence = min(
+                1f,
+                confidence + cfg.agreementBonus
+            )
+        }
+
+        recent.add(r)
+
+        if (confidence < cfg.minConfidence) {
+            return Decision.REJECTED_LOW_CONFIDENCE
+        }
+
+        return if (r.command == null) {
+            applyStatus(r)
+        } else {
+            applyCommand(r, now, confidence)
+        }
+    }
+
+    private fun applyStatus(r: NavResult): Decision {
+
+        // Navigation status messages never clear the last valid arrow.
+        return Decision.IGNORED_HEARTBEAT
+    }
+
+    private fun applyCommand(
+        r: NavResult,
+        now: Long,
+        confidence: Float
+    ): Decision {
+
+        val command = r.command ?: return Decision.IGNORED_HEARTBEAT
+
+        val current = cur
+
+        // Refresh the currently displayed maneuver.
+        if (
+            current != null &&
+            sameManeuver(
+                current,
+                command,
+                r.roundDir,
+                r.distanceM
+            )
+        ) {
+
+            current.lastRefresh = now
+            current.confidence = max(
+                current.confidence,
+                confidence
+            )
+
+            val distance = r.distanceM
+
+            if (
+                distance != null &&
+                (
+                    current.distance == null ||
+                    distance < current.distance!!
+                )
+            ) {
+                current.distance = distance
+            }
+
+            lastAcceptedTs = max(
+                lastAcceptedTs,
+                r.timestamp
+            )
+
             return Decision.ACCEPTED
         }
-        cur = cand; pending = null; holdUntil = 0L
+
+        // Refresh the next maneuver waiting during the five-second hold.
+        val waiting = pending
+
+        if (
+            waiting != null &&
+            sameManeuver(
+                waiting,
+                command,
+                r.roundDir,
+                r.distanceM
+            )
+        ) {
+
+            waiting.lastRefresh = now
+
+            val distance = r.distanceM
+
+            if (
+                distance != null &&
+                (
+                    waiting.distance == null ||
+                    distance < waiting.distance!!
+                )
+            ) {
+                waiting.distance = distance
+            }
+
+            lastAcceptedTs = max(
+                lastAcceptedTs,
+                r.timestamp
+            )
+
+            if (
+                waiting.distance != null &&
+                waiting.distance!! <= cfg.flashDistanceM
+            ) {
+
+                waiting.changedAt = now
+                cur = waiting
+                pending = null
+                holdUntil = 0L
+
+                return Decision.ACCEPTED
+            }
+
+            return Decision.DUPLICATE
+        }
+
+        val candidate = Active(
+            command = command,
+            roundDir = r.roundDir,
+            exitNumber = r.exitNumber,
+            distance = r.distanceM,
+            confidence = confidence,
+            source = r.source,
+            lastRefresh = now,
+            changedAt = now
+        )
+
+        lastAcceptedTs = max(
+            lastAcceptedTs,
+            r.timestamp
+        )
+
+        status = NavStatus.ACTIVE
+
+        val candidateNear =
+            candidate.distance != null &&
+                candidate.distance!! <= cfg.flashDistanceM
+
+        // Keep the previous flashing arrow briefly if the next maneuver is far away.
+        if (
+            current != null &&
+            isNear(current) &&
+            !candidateNear
+        ) {
+
+            pending = candidate
+
+            if (holdUntil == 0L) {
+                holdUntil = now + cfg.postManeuverHoldMs
+            }
+
+            return Decision.ACCEPTED
+        }
+
+        // New maneuver is displayed immediately.
+        cur = candidate
+        pending = null
+        holdUntil = 0L
+
         return Decision.ACCEPTED
     }
 
-    /** Call regularly (the manager does it every 50 ms). Returns true when the visible frame changed. */
     @Synchronized
     fun tick(): Boolean {
+
         val now = clock()
-        val a = cur
-        if (holdUntil != 0L) {
-            if (now >= holdUntil) {
-                holdUntil = 0L
-                val p = pending
-                pending = null
-                if (p != null && now - p.lastRefresh <= cfg.steadyExpiryMs) { p.changedAt = now; cur = p; status = NavStatus.ACTIVE }
-                else { cur = null; status = NavStatus.NO_INSTRUCTION }
+
+        if (
+            holdUntil != 0L &&
+            now >= holdUntil
+        ) {
+
+            holdUntil = 0L
+
+            val waiting = pending
+
+            if (waiting != null) {
+
+                waiting.changedAt = now
+                cur = waiting
+                status = NavStatus.ACTIVE
+
+            } else {
+
+                // Keep the previous arrow, but stop flashing it.
+                cur?.distance = null
             }
-        } else if (a != null) {
-            val expiry = if (isNear(a)) cfg.postManeuverHoldMs else cfg.steadyExpiryMs
-            if (now - a.lastRefresh > expiry) { cur = null; status = NavStatus.NO_INSTRUCTION }
+
+            pending = null
         }
-        val f = frame()
-        val changed = f != lastFrame
-        lastFrame = f
+
+        // No automatic expiration. The last valid arrow remains visible.
+        val frame = frame()
+
+        val changed = frame != lastFrame
+
+        lastFrame = frame
+
         return changed
     }
 
     @Synchronized
     fun frame(): HudFrame {
-        val a = cur ?: return HudFrame(null, status = status)
-        val flashing = holdUntil != 0L || isNear(a)
-        return HudFrame(a.command, a.roundDir, a.exitNumber, a.distance, flashing, NavStatus.ACTIVE)
+
+        val active = cur
+            ?: return HudFrame(null, status = status)
+
+        val flashing =
+            holdUntil != 0L || isNear(active)
+
+        return HudFrame(
+            command = active.command,
+            roundDir = active.roundDir,
+            exitNumber = active.exitNumber,
+            distanceM = active.distance,
+            flashing = flashing,
+            status = NavStatus.ACTIVE
+        )
     }
 }
