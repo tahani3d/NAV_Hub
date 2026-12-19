@@ -200,6 +200,8 @@ class ScreenCaptureService : Service() {
                     if (p != null) {
                         if (p.status == NavStatus.ENDED) {
                             Monitor.onDestinationReached(this)
+                        } else if (p.status == NavStatus.APP_CLOSED) {
+                            Monitor.returnHomeAfterNavigationExit(this)
                         } else {
                             lastParsed = p
                             submit(p, captureTs, false)
