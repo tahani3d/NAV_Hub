@@ -2,6 +2,8 @@ package com.navhud
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import com.navhud.engine.NavigationCommandManager
 import com.navhud.engine.SourceType
 import com.navhud.engine.TextAnalyzer
@@ -21,6 +23,8 @@ object Monitor {
     @Volatile var voiceRunning = false
     @Volatile var voiceNote: String = ""
     @Volatile var activeNavPkg: String? = null
+    @Volatile var destinationReachedAt: Long = 0L
+    @Volatile var destinationHandled: Boolean = false
 
     @Volatile var speedLimitKmh: Int? = null
     @Volatile var currentSpeedKmh: Int? = null
@@ -90,8 +94,46 @@ object Monitor {
         }
     }
 
+    @Synchronized
+    fun onDestinationReached(ctx: Context) {
+        if (!active || destinationHandled) return
+        destinationHandled = true
+        destinationReachedAt = android.os.SystemClock.uptimeMillis()
+        val app = ctx.applicationContext
+        Handler(Looper.getMainLooper()).postDelayed({
+            stopAll(app)
+            val home = Intent(app, com.navhud.ui.MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            try {
+                app.startActivity(home)
+            } catch (e: Exception) {
+                android.util.Log.e("NavHUD", "Could not return to home after arrival", e)
+            }
+        }, 7000L)
+    }
+
+    fun returnHomeAfterNavigationExit(ctx: Context) {
+        if (!active || destinationHandled) return
+        stopAll(ctx)
+        val home = Intent(ctx, com.navhud.ui.MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        try {
+            ctx.startActivity(home)
+        } catch (e: Exception) {
+            android.util.Log.e("NavHUD", "Could not return to home after navigation exit", e)
+        }
+    }
+
     fun stopAll(ctx: Context) {
         active = false
+        destinationHandled = false
+        destinationReachedAt = 0L
+        activeNavPkg = null
+        roadName = null
+        speedLimitKmh = null
+        currentSpeedKmh = null
         navigationMode = false
         Prefs.navigationMode = false
         hudFullScreen = false
