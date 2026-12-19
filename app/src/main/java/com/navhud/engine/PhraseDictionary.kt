@@ -8,7 +8,9 @@ data class Parsed(
     val roundDir: RoundDir = RoundDir.UNKNOWN,
     val exitNumber: Int? = null,
     val distanceM: Int? = null,
-    val confidence: Float = 0.9f
+    val confidence: Float = 0.9f,
+    val roadName: String? = null,
+    val heading: String? = null
 )
 
 /**
@@ -204,11 +206,37 @@ object PhraseDictionary {
 
 /** Combines several text fragments of one screen/notification into a single parse result. */
 object TextAnalyzer {
+    private val headingPattern = Regex(
+        "(?i)(north[- ]?east|north[- ]?west|south[- ]?east|south[- ]?west|north|south|east|west|شمال\\s*شرقی|شمال\\s*غربی|جنوب\\s*شرقی|جنوب\\s*غربی|شمال|جنوب|شرق|غرب|شمالی|جنوبی|شرقی|غربی)"
+    )
+    private val englishRoadPattern = Regex(
+        "(?i)(?:onto|on|toward|towards|into)\\s+([^,;.!؟]{2,60}?)(?:\\s+(?:for|then|after|in)\\b|$)"
+    )
+    private val persianRoadPattern = Regex(
+        "(?i)(?:(?:به|وارد)\\s+)?((?:خیابان|بلوار|بزرگراه|اتوبان|جاده|کوچه|آزادراه)\\s+[^،؛,.!؟]{1,45})"
+    )
+
+    private fun extractHeading(text: String): String? =
+        headingPattern.find(text)?.value?.trim()
+
+    private fun extractRoad(text: String): String? {
+        val fa = persianRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
+        if (!fa.isNullOrBlank()) return fa
+        val en = englishRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
+        if (en.isNullOrBlank()) return null
+        val cleaned = en.replace(Regex("(?i)\\s+(?:turn|continue|keep|head|go)\\b.*$"), "").trim()
+        return cleaned.takeIf { it.length in 2..60 }
+    }
+
     fun analyze(lines: List<String>): Parsed? {
         var main: Parsed? = null
         var status: Parsed? = null
         var minDist: Int? = null
+        var road: String? = null
+        var heading: String? = null
         for (l in lines) {
+            if (road == null) road = extractRoad(l)
+            if (heading == null) heading = extractHeading(l)
             val p = PhraseDictionary.parse(l)
             if (p != null) {
                 if (p.status != null && status == null) status = p
@@ -220,10 +248,12 @@ object TextAnalyzer {
                 }
             }
         }
-        // ENDED / GPS_LOST win over a visible maneuver: never show a stale arrow.
         if (status != null && status.status != NavStatus.NO_INSTRUCTION) return status
         val m = main ?: return status
-        val ownDist = m.distanceM
-        return m.copy(distanceM = ownDist ?: minDist)
+        return m.copy(
+            distanceM = m.distanceM ?: minDist,
+            roadName = road,
+            heading = heading
+        )
     }
 }
