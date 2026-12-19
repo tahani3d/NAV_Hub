@@ -106,7 +106,7 @@ class ScreenCaptureService : Service() {
                 persianOcr = api
                 Log.d("NavHUD", "Persian OCR initialized")
             } else {
-                api.end()
+                api.recycle()
                 Log.e("NavHUD", "Persian OCR model could not be initialized")
             }
         } catch (e: Exception) {
@@ -119,11 +119,9 @@ class ScreenCaptureService : Service() {
         return try {
             api.setImage(bitmap)
             val text = api.utF8Text ?: ""
-            api.clear()
             text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         } catch (e: Exception) {
             Log.e("NavHUD", "Persian OCR frame failed", e)
-            try { api.clear() } catch (_: Exception) {}
             emptyList()
         }
     }
@@ -215,7 +213,7 @@ class ScreenCaptureService : Service() {
         reader?.close()
         projection?.stop()
         recognizer?.close()
-        try { persianOcr?.end() } catch (_: Exception) {}
+        try { persianOcr?.recycle() } catch (_: Exception) {}
         persianOcr = null
         thread?.quitSafely()
         super.onDestroy()
