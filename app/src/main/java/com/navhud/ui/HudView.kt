@@ -9,13 +9,15 @@ import com.navhud.Monitor
 import com.navhud.engine.Command
 import com.navhud.engine.HudFrame
 
-/** Black HUD canvas with a compact arrow, street label and permanent speed-limit sign. */
+/** HUD canvas. Navigation mode keeps the real navigation app visible below a dim transparent overlay. */
 class HudView(context: Context) : View(context) {
     var frame: HudFrame = HudFrame.BLANK
         set(v) { field = v; invalidate() }
     var arrowColor: Int = HudColors.ALL[0]
         set(v) { field = v; arrowPaint.color = v; textPaint.color = v; invalidate() }
     var mirror = false
+        set(v) { field = v; invalidate() }
+    var navigationMode = false
         set(v) { field = v; invalidate() }
     var showDistance = false
     var showSpeed = false
@@ -40,7 +42,15 @@ class HudView(context: Context) : View(context) {
     private var hazardStartedAt = 0L
 
     override fun onDraw(c: Canvas) {
-        c.drawColor(Color.BLACK)
+        if (navigationMode) {
+            // The navigation app remains visible underneath; this scrim only dims it.
+            c.drawColor(0x55000000)
+        } else {
+            c.drawColor(Color.BLACK)
+        }
+
+        val now = SystemClock.uptimeMillis()
+        val hazard = currentHazardState(now)
         val f = frame
 
         c.save()
@@ -56,10 +66,13 @@ class HudView(context: Context) : View(context) {
                 shape.bounds.height(),
                 width.toFloat(),
                 height.toFloat(),
-                true
+                true,
+                navigationMode
             )
-            val on = !f.flashing || FlashClock.isOn(SystemClock.uptimeMillis())
-            if (on) {
+
+            val normalArrowOn = !f.flashing || FlashClock.isOn(now)
+            val arrowOn = if (hazard.active) !hazard.warningOn else normalArrowOn
+            if (arrowOn) {
                 c.save()
                 c.translate(
                     placement.cx - placement.scale * shape.bounds.centerX(),
@@ -79,21 +92,35 @@ class HudView(context: Context) : View(context) {
                 }
                 c.restore()
             }
+
             drawRoadName(c, f.roadName)
         }
 
         c.restore()
 
-        drawHazardAlert(c)
-        if (frame.flashing || hazardStartedAt > 0L) postInvalidateDelayed(40L)
+        if (hazard.active && hazard.warningOn) drawHazardAlert(c)
+        if (f.flashing || hazard.active) postInvalidateDelayed(30L)
+    }
+
+    private fun currentHazardState(now: Long): HazardFlashClock.State {
+        val eventId = Monitor.hazardEventId
+        if (eventId != lastHazardEventId && !Monitor.hazardLabel.isNullOrBlank()) {
+            lastHazardEventId = eventId
+            hazardStartedAt = now
+        }
+        if (hazardStartedAt <= 0L) return HazardFlashClock.State(false, false)
+
+        val state = HazardFlashClock.state(now - hazardStartedAt)
+        if (!state.active) hazardStartedAt = 0L
+        return state
     }
 
     private fun drawRoadName(c: Canvas, roadName: String?) {
-        val label = if (roadName.isNullOrBlank()) "نام خیابان" else roadName
+        val label = roadName?.trim()?.takeIf { it.isNotEmpty() } ?: return
         textPaint.color = Color.WHITE
-        textPaint.textSize = minOf(width, height) * 0.036f
+        textPaint.textSize = minOf(width, height) * if (navigationMode) 0.042f else 0.036f
         textPaint.textAlign = Paint.Align.CENTER
-        c.drawText(label, width / 2f, height * 0.735f, textPaint)
+        c.drawText(label.take(48), width / 2f, height * if (navigationMode) 0.79f else 0.735f, textPaint)
         textPaint.color = arrowColor
     }
 
@@ -121,26 +148,6 @@ class HudView(context: Context) : View(context) {
     }
 
     private fun drawHazardAlert(c: Canvas) {
-        val eventId = Monitor.hazardEventId
-        if (Monitor.hazardLabel.isNullOrBlank()) {
-            hazardStartedAt = 0L
-            lastHazardEventId = eventId
-            return
-        }
-        if (eventId != lastHazardEventId) {
-            lastHazardEventId = eventId
-            hazardStartedAt = SystemClock.uptimeMillis()
-        }
-        if (hazardStartedAt <= 0L) return
-
-        val elapsed = SystemClock.uptimeMillis() - hazardStartedAt
-        if (elapsed >= 6000L) {
-            hazardStartedAt = 0L
-            return
-        }
-        val phase = elapsed % 1200L
-        if (phase >= 560L) return
-
         val label = Monitor.hazardLabel ?: "هشدار مسیر"
         val cx = width / 2f
         val cy = height / 2f
