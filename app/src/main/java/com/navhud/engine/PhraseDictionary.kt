@@ -248,6 +248,14 @@ object TextAnalyzer {
         return routeNumberPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
     }
 
+    fun extractRoadName(lines: List<String>): String? {
+        for (line in lines) {
+            val road = extractRoad(line)
+            if (!road.isNullOrBlank()) return road
+        }
+        return null
+    }
+
     fun analyze(lines: List<String>): Parsed? {
         var main: Parsed? = null
         var status: Parsed? = null
