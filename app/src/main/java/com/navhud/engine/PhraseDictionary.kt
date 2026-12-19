@@ -53,8 +53,8 @@ object PhraseDictionary {
 
     // ---- status phrases -------------------------------------------------------------------
     private val ENDED = rx(
-        "you have arrived|you've arrived|you.ve arrived|arrived at|navigation (has )?(ended|stopped|finished)|route (ended|finished|complete)|" +
-        "مسیریابی (پایان|متوقف|تمام)|به مقصد رسید|پایان مسیر|وصلت|لقد وصلت|انتهت الملاحه|انتهى التوجيه|" +
+        "you have arrived|you've arrived|you.ve arrived|arrived at|navigation (has )?(ended|stopped|finished)|route (ended|finished|complete)|end navigation|stop navigation|" +
+        "مسیریابی (پایان|متوقف|تمام)|مسیریابی متوقف شد|مسیریابی پایان یافت|ناوبری متوقف شد|به مقصد رسید|به مقصد رسیده اید|شما به مقصد رسیدید|پایان مسیر|وصلت|لقد وصلت|انتهت الملاحه|انتهى التوجيه|" +
         "vardınız|vardiniz|navigasyon (sona erdi|durduruldu|bitti)|rota tamamlandı|" +
         "вы прибыли|навигация (завершена|остановлена)|маршрут завершен|" +
         "çatdınız|catdiniz|naviqasiya (dayandırıldı|bitdi|başa çatdı)"
@@ -209,18 +209,15 @@ object TextAnalyzer {
     private val headingPattern = Regex(
         "(?i)(north[- ]?east|north[- ]?west|south[- ]?east|south[- ]?west|north|south|east|west|شمال\\s*شرقی|شمال\\s*غربی|جنوب\\s*شرقی|جنوب\\s*غربی|شمال|جنوب|شرق|غرب|شمالی|جنوبی|شرقی|غربی)"
     )
-    private val englishRoadPattern = Regex(
-        "(?i)(?:onto|on|toward|towards|into|via|follow|auf|über|ueber|in richtung)\\s+([^,;.!؟]{2,60}?)(?:\\s+(?:for|then|after|in|turn|continue|keep|head|go|bis|dann)\\b|$)"
-    )
     private val persianRoadPattern = Regex(
-        "(?i)(?:(?:به|وارد|در مسیر|در)\\s+)?((?:خیابان|بلوار|بزرگراه|اتوبان|جاده|کوچه|آزادراه|میدان|کمربندی)\\s+[^،؛,.!؟]{1,45})"
+        "(?i)(?:^|[\\s،])((?:خیابان|بلوار|بزرگراه|اتوبان|جاده|کوچه|آزادراه|میدان|کمربندی)\\s+[^،؛,.!؟]{2,45})"
     )
-    private val internationalRoadSuffix = Regex(
-        "(?i)([\\p{L}\\p{N}][\\p{L}\\p{N} .'-]{0,42}(?:straße|strasse|str\\.?|weg|allee|platz|ring|gasse|chaussee|road|street|st\\.?|avenue|ave\\.?|boulevard|blvd\\.?|highway|hwy|autobahn))"
+    private val roadCommandCut = Regex(
+        "(?i)\\s+(?:به\\s+(?:سمت\\s+)?(?:چپ|راست)|چپ|راست|مستقیم|بپیچ(?:ید)?|بروید|ادامه|در\\s+\\d+|تا\\s+\\d+|بعد\\s+از|سپس|وارد\\s+شوید).*$"
     )
     private val routeNumberPattern = Regex("(?i)^\\s*((?:A|B|L|K|S|M)\\s?\\d{1,4})\\s*$")
-    private val commandNoise = Regex(
-        "(?i)\\s+(?:turn|continue|keep|head|go|then|after|for|in|بپیچ(?:ید)?|ادامه دهید|حرکت کنید|برگردید|وارد شوید|سپس|بعد از).*$"
+    private val noisyRoadTerms = Regex(
+        "(?i)(turn|continue|keep|head|go|route|navigation|direction|به\\s+(?:چپ|راست)|بپیچ|بروید|مستقیم|مسیریابی|متر|کیلومتر)"
     )
 
     private fun extractHeading(text: String): String? =
@@ -229,57 +226,50 @@ object TextAnalyzer {
     private fun extractRoad(text: String): String? {
         val fa = persianRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
         if (!fa.isNullOrBlank()) {
-            val cleaned = fa.replace(commandNoise, "").trim()
-            return cleaned.takeIf { it.length in 4..55 }
-        }
-
-        val en = englishRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
-        if (!en.isNullOrBlank()) {
-            val cleaned = en.replace(commandNoise, "").trim()
-            if (cleaned.length in 2..60) return cleaned
-        }
-
-        val suffix = internationalRoadSuffix.find(text)?.groupValues?.getOrNull(1)?.trim()
-        if (!suffix.isNullOrBlank()) {
-            val cleaned = suffix.replace(commandNoise, "").trim()
-            if (cleaned.length in 3..55) return cleaned
+            val cleaned = fa.replace(roadCommandCut, "").trim(' ', '-', '،', '.', ':')
+            if (cleaned.length in 5..48 && !noisyRoadTerms.containsMatchIn(cleaned)) return cleaned
         }
 
         return routeNumberPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
     }
 
     fun extractRoadName(lines: List<String>): String? {
-        for (line in lines) {
-            val road = extractRoad(line)
-            if (!road.isNullOrBlank()) return road
-        }
-        return null
+        val candidates = lines.mapNotNull { extractRoad(it) }
+        return candidates.firstOrNull { it.any { ch -> ch.isLetter() } }
     }
 
     fun analyze(lines: List<String>): Parsed? {
-        var main: Parsed? = null
-        var status: Parsed? = null
-        var minDist: Int? = null
-        var road: String? = null
-        var heading: String? = null
-        for (l in lines) {
-            if (road == null) road = extractRoad(l)
-            if (heading == null) heading = extractHeading(l)
-            val p = PhraseDictionary.parse(l)
-            if (p != null) {
-                if (p.status != null && status == null) status = p
-                if (p.command != null && main == null) main = p
-                p.distanceM?.let { d -> if (minDist == null || d < minDist!!) minDist = d }
+        val useful = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (useful.isEmpty()) return null
+
+        val mergedText = useful.joinToString(" ")
+        val mergedParsed = PhraseDictionary.parse(mergedText)
+        if (mergedParsed?.status == NavStatus.ENDED) return mergedParsed
+
+        var main: Parsed? = if (mergedParsed?.command != null && mergedParsed.confidence >= 0.75f) mergedParsed else null
+        var status: Parsed? = mergedParsed?.takeIf { it.status != null }
+        var minDist: Int? = mergedParsed?.distanceM
+        var road: String? = extractRoadName(useful)
+        var heading: String? = extractHeading(mergedText)
+
+        for (line in useful) {
+            if (heading == null) heading = extractHeading(line)
+            val parsed = PhraseDictionary.parse(line)
+            if (parsed != null) {
+                if (parsed.status != null && status == null) status = parsed
+                if (parsed.command != null && main == null) main = parsed
+                parsed.distanceM?.let { d -> if (minDist == null || d < minDist!!) minDist = d }
             } else {
-                PhraseDictionary.extractDistance(PhraseDictionary.normalize(l))?.let { d ->
+                PhraseDictionary.extractDistance(PhraseDictionary.normalize(line))?.let { d ->
                     if (minDist == null || d < minDist!!) minDist = d
                 }
             }
         }
+
         if (status != null && status.status != NavStatus.NO_INSTRUCTION) return status
-        val m = main ?: return status
-        return m.copy(
-            distanceM = m.distanceM ?: minDist,
+        val maneuver = main ?: return status
+        return maneuver.copy(
+            distanceM = maneuver.distanceM ?: minDist,
             roadName = road,
             heading = heading
         )
