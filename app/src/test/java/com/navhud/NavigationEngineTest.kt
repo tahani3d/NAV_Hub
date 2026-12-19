@@ -73,11 +73,13 @@ class NavigationEngineTest {
         assertEquals(Decision.REJECTED_CONFLICT, e.submit(r(Command.RIGHT, 150, SourceType.OCR, ts = now)))
     }
 
-    @Test fun gpsLossAndEndedGoBlack() {
+    @Test fun gpsLossAndEndedKeepLastValidArrow() {
         e.submit(r(Command.LEFT, 40)); adv(2000)
-        e.submit(r(null, st = NavStatus.GPS_LOST, ts = now)); assertNull(e.frame().command); assertEquals(NavStatus.GPS_LOST, e.frame().status)
+        e.submit(r(null, st = NavStatus.GPS_LOST, ts = now))
+        assertEquals(Command.LEFT, e.frame().command)
         adv(2000); e.submit(r(Command.RIGHT, 300, ts = now)); adv(2000)
-        e.submit(r(null, st = NavStatus.ENDED, ts = now)); assertNull(e.frame().command); assertEquals(NavStatus.ENDED, e.frame().status)
+        e.submit(r(null, st = NavStatus.ENDED, ts = now))
+        assertEquals(Command.LEFT, e.frame().command)
     }
 
     @Test fun passedManeuverHoldsFlashingFiveSecondsThenBlack() {
@@ -89,9 +91,10 @@ class NavigationEngineTest {
         assertFalse(e.frame().flashing)
     }
 
-    @Test fun noNewManeuverAfterFiveSecondsIsBlack() {
+    @Test fun noNewManeuverAfterFiveSecondsKeepsLastArrowSteady() {
         e.submit(r(Command.LEFT, 30)); adv(5100)
-        assertNull(e.frame().command)
+        assertEquals(Command.LEFT, e.frame().command)
+        assertFalse(e.frame().flashing)
     }
 
     @Test fun nextManeuverWithinFiftyMetersSwitchesImmediately() {
