@@ -20,7 +20,61 @@ object Monitor {
     @Volatile var voiceNote: String = ""
     @Volatile var activeNavPkg: String? = null
 
+    @Volatile var speedLimitKmh: Int? = null
+    @Volatile var hazardLabel: String? = null
+    @Volatile var hazardEventId: Long = 0L
+    @Volatile var hazardEventAt: Long = 0L
+
+    private var lastHazardKey = ""
+    private var lastHazardSeenAt = 0L
+
     val lastSeen = ConcurrentHashMap<SourceType, Long>()
+
+    @Synchronized
+    fun updateVisualHints(lines: List<String>) {
+        val raw = lines.joinToString(" ")
+        val normalized = buildString(raw.length) {
+            for (ch in raw) {
+                append(when (ch) {
+                    in '۰'..'۹' -> '0' + (ch - '۰')
+                    in '٠'..'٩' -> '0' + (ch - '٠')
+                    'ي', 'ى' -> 'ی'
+                    'ك' -> 'ک'
+                    else -> ch
+                })
+            }
+        }.lowercase(java.util.Locale.ROOT)
+
+        val speedPattern = Regex(
+            "(?:حداکثر\\s*سرعت|سرعت\\s*مجاز|محدودیت\\s*سرعت|speed\\s*limit|max(?:imum)?\\s*speed)\\D{0,16}(\\d{1,3})",
+            RegexOption.IGNORE_CASE
+        )
+        val speed = speedPattern.find(normalized)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        if (speed != null && speed in 10..200) speedLimitKmh = speed
+
+        val hazards = listOf(
+            Triple("police", "پلیس", listOf("پلیس", "کنترل پلیس", "police", "police control")),
+            Triple("camera", "دوربین کنترل سرعت", listOf("دوربین کنترل سرعت", "دوربین سرعت", "speed camera", "radar camera")),
+            Triple("bump", "دست‌انداز", listOf("دست انداز", "دست‌انداز", "سرعت گیر", "سرعت‌گیر", "speed bump", "speed hump", "bump")),
+            Triple("accident", "تصادف", listOf("تصادف", "حادثه", "accident", "crash")),
+            Triple("roadwork", "عملیات عمرانی", listOf("عملیات عمرانی", "کارگاه جاده", "road work", "roadworks", "construction"))
+        )
+
+        val found = hazards.firstOrNull { item -> item.third.any { normalized.contains(it) } }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (found != null) {
+            lastHazardSeenAt = now
+            if (found.first != lastHazardKey) {
+                lastHazardKey = found.first
+                hazardLabel = found.second
+                hazardEventAt = now
+                hazardEventId += 1L
+            }
+        } else if (lastHazardKey.isNotEmpty() && now - lastHazardSeenAt > 6000L) {
+            lastHazardKey = ""
+            hazardLabel = null
+        }
+    }
 
     fun stopAll(ctx: Context) {
         active = false
