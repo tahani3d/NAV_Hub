@@ -18,9 +18,11 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
+import com.googlecode.tesseract.android.TessBaseAPI
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
@@ -28,12 +30,13 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.navhud.Monitor
 import com.navhud.R
 import com.navhud.engine.*
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * MediaProjection + bundled (offline) ML Kit OCR. Started only after explicit user consent.
- * Frames are processed in memory and discarded; nothing is stored or uploaded.
- * While the HUD is full-screen the capture would only see the HUD itself, so OCR is paused then.
+ * MediaProjection OCR. Persian Tesseract OCR is used in transparent navigation mode,
+ * where the real map remains visible underneath the HUD overlay.
  */
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
@@ -41,8 +44,10 @@ class ScreenCaptureService : Service() {
     private var reader: ImageReader? = null
     private var thread: HandlerThread? = null
     private var recognizer: TextRecognizer? = null
+    private var persianOcr: TessBaseAPI? = null
     private val busy = AtomicBoolean(false)
     private var lastOcr = 0L
+    private var lastPersianOcr = 0L
     private var lastHash = 0L
     private var lastParsed: Parsed? = null
 
@@ -62,6 +67,8 @@ class ScreenCaptureService : Service() {
 
         thread = HandlerThread("hud-ocr").also { it.start() }
         val handler = Handler(thread!!.looper)
+        initializePersianOcr()
+
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val proj = mpm.getMediaProjection(code, data)
         projection = proj
@@ -82,40 +89,115 @@ class ScreenCaptureService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun initializePersianOcr() {
+        try {
+            val baseDir = File(filesDir, "tesseract")
+            val tessDir = File(baseDir, "tessdata")
+            if (!tessDir.exists()) tessDir.mkdirs()
+            val model = File(tessDir, "fas.traineddata")
+            if (!model.exists() || model.length() < 100000L) {
+                assets.open("tessdata/fas.traineddata").use { input ->
+                    FileOutputStream(model).use { output -> input.copyTo(output) }
+                }
+            }
+
+            val api = TessBaseAPI()
+            if (api.init(baseDir.absolutePath, "fas")) {
+                persianOcr = api
+                Log.d("NavHUD", "Persian OCR initialized")
+            } else {
+                api.end()
+                Log.e("NavHUD", "Persian OCR model could not be initialized")
+            }
+        } catch (e: Exception) {
+            Log.e("NavHUD", "Persian OCR initialization failed", e)
+        }
+    }
+
+    private fun recognizePersian(bitmap: Bitmap): List<String> {
+        val api = persianOcr ?: return emptyList()
+        return try {
+            api.setImage(bitmap)
+            val text = api.utF8Text ?: ""
+            api.clear()
+            text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        } catch (e: Exception) {
+            Log.e("NavHUD", "Persian OCR frame failed", e)
+            try { api.clear() } catch (_: Exception) {}
+            emptyList()
+        }
+    }
+
     private fun onFrame(rd: ImageReader) {
         val img = rd.acquireLatestImage() ?: return
         try {
             val now = SystemClock.uptimeMillis()
             if (!Monitor.active || Monitor.hudFullScreen || now - lastOcr < 300 || busy.get()) return
+
             val plane = img.planes[0]
             val rowPad = plane.rowStride - plane.pixelStride * img.width
             val full = Bitmap.createBitmap(img.width + rowPad / plane.pixelStride, img.height, Bitmap.Config.ARGB_8888)
             full.copyPixelsFromBuffer(plane.buffer)
             val bmp = if (full.width != img.width) Bitmap.createBitmap(full, 0, 0, img.width, img.height) else full
+            if (full !== bmp) full.recycle()
 
             var hash = 17L
-            val sx = (bmp.width / 32).coerceAtLeast(1); val sy = (bmp.height / 32).coerceAtLeast(1)
+            val sx = (bmp.width / 32).coerceAtLeast(1)
+            val sy = (bmp.height / 32).coerceAtLeast(1)
             var y = 0
-            while (y < bmp.height) { var x = 0; while (x < bmp.width) { hash = hash * 31 + bmp.getPixel(x, y); x += sx }; y += sy }
+            while (y < bmp.height) {
+                var x = 0
+                while (x < bmp.width) {
+                    hash = hash * 31 + bmp.getPixel(x, y)
+                    x += sx
+                }
+                y += sy
+            }
+
             val captureTs = System.currentTimeMillis()
             lastOcr = now
-
-            if (hash == lastHash) { // screen unchanged: no OCR, just keep the last maneuver alive
+            if (hash == lastHash) {
                 lastParsed?.let { submit(it, captureTs, true) }
-                bmp.recycle(); return
+                bmp.recycle()
+                return
             }
             lastHash = hash
             busy.set(true)
+
+            if (Monitor.navigationMode && now - lastPersianOcr >= 800L) {
+                lastPersianOcr = now
+                val persianLines = recognizePersian(bmp)
+                if (persianLines.isNotEmpty()) {
+                    Monitor.updateVisualHints(persianLines)
+                    val persianParsed = TextAnalyzer.analyze(persianLines)
+                    if (persianParsed != null) {
+                        lastParsed = persianParsed
+                        submit(persianParsed, captureTs, false)
+                    }
+                }
+            }
+
             recognizer!!.process(InputImage.fromBitmap(bmp, 0))
                 .addOnSuccessListener { t ->
                     val lines = t.textBlocks.flatMap { b -> b.lines.map { it.text } }
                     Monitor.updateVisualHints(lines)
                     val p = TextAnalyzer.analyze(lines)
-                    lastParsed = p
-                    if (p != null) submit(p, captureTs, false)
+                    if (p != null) {
+                        lastParsed = p
+                        submit(p, captureTs, false)
+                    }
                 }
-                .addOnCompleteListener { busy.set(false); bmp.recycle() }
-        } finally { img.close() }
+                .addOnFailureListener { e -> Log.e("NavHUD", "Latin OCR failed", e) }
+                .addOnCompleteListener {
+                    busy.set(false)
+                    bmp.recycle()
+                }
+        } catch (e: Exception) {
+            busy.set(false)
+            Log.e("NavHUD", "Screen capture processing failed", e)
+        } finally {
+            img.close()
+        }
     }
 
     private fun submit(p: Parsed, ts: Long, hb: Boolean) {
@@ -129,7 +211,13 @@ class ScreenCaptureService : Service() {
     override fun onDestroy() {
         Monitor.ocrRunning = false
         try { reader?.setOnImageAvailableListener(null, null) } catch (_: Exception) {}
-        display?.release(); reader?.close(); projection?.stop(); recognizer?.close(); thread?.quitSafely()
+        display?.release()
+        reader?.close()
+        projection?.stop()
+        recognizer?.close()
+        try { persianOcr?.end() } catch (_: Exception) {}
+        persianOcr = null
+        thread?.quitSafely()
         super.onDestroy()
     }
 }
