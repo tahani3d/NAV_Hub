@@ -81,8 +81,13 @@ object AdapterRegistry {
             try {
                 add(node.text)
                 add(node.contentDescription)
+                add(node.viewIdResourceName)
+                add(node.className)
 
-                if (android.os.Build.VERSION.SDK_INT >= 26) add(node.hintText)
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    add(node.hintText)
+                    add(node.tooltipText)
+                }
                 if (android.os.Build.VERSION.SDK_INT >= 28) add(node.paneTitle)
                 if (android.os.Build.VERSION.SDK_INT >= 30) add(node.stateDescription)
 
