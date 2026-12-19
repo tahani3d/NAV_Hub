@@ -4,19 +4,37 @@ import kotlin.math.min
 
 /** Pure helpers (no Android dependencies) so they can be unit-tested. */
 object FlashClock {
-    /** Slow pulse timing for navigation and hazard alerts. */
     fun isOn(ms: Long): Boolean = (ms * 2) % 1000 < 650
+}
+
+object HazardFlashClock {
+    data class State(val active: Boolean, val warningOn: Boolean)
+
+    /** Five complete one-second cycles: warning on for 500 ms, then arrow on for 500 ms. */
+    fun state(elapsedMs: Long): State {
+        if (elapsedMs < 0L || elapsedMs >= 5000L) return State(false, false)
+        return State(true, elapsedMs % 1000L < 500L)
+    }
 }
 
 object ArrowLayout {
     data class Placement(val scale: Float, val cx: Float, val cy: Float)
 
-    /** Slightly smaller arrow, positioned above center with room for the street name. */
-    fun fit(boundsW: Float, boundsH: Float, viewW: Float, viewH: Float, info: Boolean): Placement {
-        val areaW = viewW * 0.84f
-        val areaH = viewH * 0.70f
-        val scale = min(areaW / boundsW, areaH / boundsH) * 0.90f
-        return Placement(scale, viewW / 2f, viewH * 0.405f)
+    /** The navigation-mode arrow is larger and sits slightly higher than the normal HUD arrow. */
+    fun fit(
+        boundsW: Float,
+        boundsH: Float,
+        viewW: Float,
+        viewH: Float,
+        info: Boolean,
+        navigationMode: Boolean = false
+    ): Placement {
+        val areaW = viewW * if (navigationMode) 0.94f else 0.84f
+        val areaH = viewH * if (navigationMode) 0.78f else 0.70f
+        val baseScale = min(areaW / boundsW, areaH / boundsH)
+        val scale = baseScale * if (navigationMode) 1.02f else 0.90f
+        val centerY = viewH * if (navigationMode) 0.37f else 0.405f
+        return Placement(scale, viewW / 2f, centerY)
     }
 
     /** Mirror applies to the final rendered output only; commands are never reversed. */
