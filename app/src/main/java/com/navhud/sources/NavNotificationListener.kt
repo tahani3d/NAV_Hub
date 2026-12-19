@@ -127,7 +127,9 @@ class NavNotificationListener : NotificationListenerService() {
                 confidence = parsed.confidence,
                 roundDir = parsed.roundDir,
                 exitNumber = parsed.exitNumber,
-                heartbeat = isHeartbeat
+                heartbeat = isHeartbeat,
+                roadName = parsed.roadName,
+                heading = parsed.heading
             )
         )
     }
