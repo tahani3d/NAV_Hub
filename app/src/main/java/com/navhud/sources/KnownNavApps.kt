@@ -1,4 +1,3 @@
-
 package com.navhud.sources
 
 import android.view.accessibility.AccessibilityNodeInfo
@@ -8,7 +7,9 @@ object KnownNavApps {
     val PACKAGES = setOf(
         "com.google.android.apps.maps",
         "ir.balad",
+        "com.baladmaps",
         "org.rajman.neshan.traffic.tehran",
+        "org.rajman.neshan.traffic.tehran.navigator",
         "com.here.app.maps",
         "net.osmand",
         "net.osmand.plus",
@@ -31,7 +32,7 @@ object KnownNavApps {
     }
 
     fun isNav(pkg: String?): Boolean {
-        return !isExcluded(pkg)
+        return pkg != null && PACKAGES.contains(pkg)
     }
 }
 
@@ -81,22 +82,43 @@ object AdapterRegistry {
 
             try {
 
-                if (node.isVisibleToUser) {
+                val text = node.text?.toString()?.trim()
 
-                    val text = node.text?.toString()?.trim()
+                if (!text.isNullOrEmpty() && text.length < 250) {
+                    output.add(text)
+                }
 
-                    if (!text.isNullOrEmpty() && text.length < 250) {
-                        output.add(text)
+                val description =
+                    node.contentDescription?.toString()?.trim()
+
+                if (
+                    !description.isNullOrEmpty() &&
+                    description.length < 250
+                ) {
+                    output.add(description)
+                }
+
+                val hint = if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    node.hintText?.toString()?.trim()
+                } else {
+                    null
+                }
+
+                if (!hint.isNullOrEmpty() && hint.length < 250) {
+                    output.add(hint)
+                }
+
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    val paneTitle = node.paneTitle?.toString()?.trim()
+                    if (!paneTitle.isNullOrEmpty() && paneTitle.length < 250) {
+                        output.add(paneTitle)
                     }
+                }
 
-                    val description =
-                        node.contentDescription?.toString()?.trim()
-
-                    if (
-                        !description.isNullOrEmpty() &&
-                        description.length < 250
-                    ) {
-                        output.add(description)
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    val state = node.stateDescription?.toString()?.trim()
+                    if (!state.isNullOrEmpty() && state.length < 250) {
+                        output.add(state)
                     }
                 }
 

@@ -17,6 +17,15 @@ class NavAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+
+        try {
+            val info = serviceInfo
+            info.packageNames = KnownNavApps.PACKAGES.toTypedArray()
+            serviceInfo = info
+        } catch (e: Exception) {
+            Log.e("NavHUD", "Could not apply navigation package filter", e)
+        }
+
         Monitor.accessibilityConnected = true
         Log.d("NavHUD", "Accessibility service connected")
     }
@@ -35,7 +44,7 @@ class NavAccessibilityService : AccessibilityService() {
 
         val packageName = event.packageName?.toString() ?: return
 
-        if (KnownNavApps.isExcluded(packageName)) return
+        if (!KnownNavApps.isNav(packageName)) return
 
         val type = event.eventType
 
@@ -99,7 +108,6 @@ class NavAccessibilityService : AccessibilityService() {
 
         val roots = ArrayList<AccessibilityNodeInfo>()
 
-        // Prefer the event source because the active window may belong to the HUD.
         findEventRoot(event, packageName)?.let {
             roots.add(it)
         }
