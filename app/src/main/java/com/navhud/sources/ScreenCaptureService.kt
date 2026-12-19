@@ -181,6 +181,8 @@ class ScreenCaptureService : Service() {
                     if (persianParsed != null) {
                         if (persianParsed.status == NavStatus.ENDED) {
                             Monitor.onDestinationReached(this)
+                        } else if (persianParsed.status == NavStatus.APP_CLOSED) {
+                            Monitor.returnHomeAfterNavigationExit(this)
                         } else {
                             lastParsed = persianParsed
                             submit(persianParsed, captureTs, false)
