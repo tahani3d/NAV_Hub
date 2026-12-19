@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
         return m
     }
 
-    private fun onStart() {
+    private fun startHudFlow() {
         if (Perms.readySources(this) == 0) {
             AlertDialog.Builder(this).setTitle(R.string.no_source_title).setMessage(R.string.no_source_body)
                 .setPositiveButton(R.string.open_settings) { _, _ -> startActivity(Intent(this, SettingsActivity::class.java)) }
