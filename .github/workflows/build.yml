@@ -15,6 +15,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
+      - name: Normalize and validate Android XML resources
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          resource_dir = Path("app/src/main/res")
+          for path in resource_dir.rglob("*.xml"):
+              text = path.read_text(encoding="utf-8-sig")
+              text = text.lstrip("\ufeff\u200b\u200e\u200f\u00a0 \t\r\n")
+              root_start = text.find("<")
+              if root_start < 0:
+                  raise SystemExit("No XML root element: {}".format(path))
+              text = text[root_start:]
+              ET.fromstring(text)
+              path.write_text(text.rstrip() + "\n", encoding="utf-8", newline="\n")
+          print("All Android XML resources are valid UTF-8 XML.")
+          PY
       - name: Build debug + release APK
         run: gradle --no-daemon assembleDebug assembleRelease
       - uses: actions/upload-artifact@v4
