@@ -17,7 +17,9 @@ class NavigationEngine(
         var confidence: Float,
         val source: SourceType,
         var lastRefresh: Long,
-        var changedAt: Long
+        var changedAt: Long,
+        var roadName: String?,
+        var heading: String?
     )
 
     private var cur: Active? = null
@@ -72,16 +74,6 @@ class NavigationEngine(
             roundDir != RoundDir.UNKNOWN &&
             active.roundDir != RoundDir.UNKNOWN &&
             roundDir != active.roundDir
-        ) {
-            return false
-        }
-
-        val oldDistance = active.distance
-
-        if (
-            distance != null &&
-            oldDistance != null &&
-            distance > oldDistance + cfg.distanceNoiseM
         ) {
             return false
         }
@@ -195,16 +187,9 @@ class NavigationEngine(
             )
 
             val distance = r.distanceM
-
-            if (
-                distance != null &&
-                (
-                    current.distance == null ||
-                    distance < current.distance!!
-                )
-            ) {
-                current.distance = distance
-            }
+            if (distance != null) current.distance = distance
+            if (!r.roadName.isNullOrBlank()) current.roadName = r.roadName
+            if (!r.heading.isNullOrBlank()) current.heading = r.heading
 
             lastAcceptedTs = max(
                 lastAcceptedTs,
@@ -230,16 +215,9 @@ class NavigationEngine(
             waiting.lastRefresh = now
 
             val distance = r.distanceM
-
-            if (
-                distance != null &&
-                (
-                    waiting.distance == null ||
-                    distance < waiting.distance!!
-                )
-            ) {
-                waiting.distance = distance
-            }
+            if (distance != null) waiting.distance = distance
+            if (!r.roadName.isNullOrBlank()) waiting.roadName = r.roadName
+            if (!r.heading.isNullOrBlank()) waiting.heading = r.heading
 
             lastAcceptedTs = max(
                 lastAcceptedTs,
@@ -270,7 +248,9 @@ class NavigationEngine(
             confidence = confidence,
             source = r.source,
             lastRefresh = now,
-            changedAt = now
+            changedAt = now,
+            roadName = r.roadName,
+            heading = r.heading
         )
 
         lastAcceptedTs = max(
@@ -362,7 +342,9 @@ class NavigationEngine(
             exitNumber = active.exitNumber,
             distanceM = active.distance,
             flashing = flashing,
-            status = NavStatus.ACTIVE
+            status = NavStatus.ACTIVE,
+            roadName = active.roadName,
+            heading = active.heading
         )
     }
 }
