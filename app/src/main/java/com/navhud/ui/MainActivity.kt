@@ -1,20 +1,37 @@
-
 package com.navhud.ui
 
+import android.content.Intent
 import android.graphics.Color
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import android.widget.LinearLayout
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.navhud.HudColors
 import com.navhud.Monitor
 import com.navhud.MonitorService
+import com.navhud.Prefs
 import com.navhud.R
 import com.navhud.engine.NavigationCommandManager
-import android.content.Intent
-import android.widget.LinearLayout
+import com.navhud.sources.ScreenCaptureService
 
 class MainActivity : AppCompatActivity() {
+
+    private var pendingNavigationMode = false
+
+    private val captureLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        val granted = result.resultCode == RESULT_OK && data != null
+        if (!granted) {
+            Toast.makeText(this, "ضبط صفحه فعال نشد؛ حالت ناوبری با دسترسی‌پذیری ادامه می‌یابد.", Toast.LENGTH_LONG).show()
+        }
+        activateMode(pendingNavigationMode, if (granted) result.resultCode else 0, if (granted) data else null)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,14 +40,21 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER
             setBackgroundColor(Color.BLACK)
-            setPadding(dp(20), dp(30), dp(20), dp(30))
+            setPadding(dp(20), dp(24), dp(20), dp(24))
         }
 
         val startButton = bigButton(
             getString(R.string.start_hud),
             HudColors.ALL[0]
         ) {
-            startHud()
+            startMode(false)
+        }
+
+        val navigationButton = bigButton(
+            getString(R.string.navigation_mode),
+            HudColors.ALL[1]
+        ) {
+            startMode(true)
         }
 
         val stopButton = bigButton(
@@ -40,23 +64,9 @@ class MainActivity : AppCompatActivity() {
             confirmStop()
         }
 
-        root.addView(
-            startButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
-
-        root.addView(
-            stopButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
+        root.addView(startButton, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(navigationButton, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(stopButton, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val settingsButton = android.widget.Button(this).apply {
             text = getString(R.string.settings)
@@ -69,19 +79,25 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(
             settingsButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(56)
-            ).apply {
-                topMargin = dp(12)
-            }
+            LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(12) }
         )
 
         setContentView(root)
     }
 
-    private fun startHud() {
+    private fun startMode(navigationMode: Boolean) {
+        pendingNavigationMode = navigationMode
+        if (navigationMode && Prefs.ocrEnabled) {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            captureLauncher.launch(manager.createScreenCaptureIntent())
+        } else {
+            activateMode(navigationMode, 0, null)
+        }
+    }
 
+    private fun activateMode(navigationMode: Boolean, resultCode: Int, data: Intent?) {
+        Monitor.navigationMode = navigationMode
+        Monitor.hudFullScreen = false
         Monitor.active = true
 
         NavigationCommandManager.start()
@@ -91,22 +107,36 @@ class MainActivity : AppCompatActivity() {
             Intent(this, MonitorService::class.java)
         )
 
-        startActivity(
-            Intent(this, HudActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (navigationMode && resultCode == RESULT_OK && data != null) {
+            val capture = Intent(this, ScreenCaptureService::class.java).apply {
+                putExtra("code", resultCode)
+                putExtra("data", data)
             }
-        )
+            ContextCompat.startForegroundService(this, capture)
+        }
+
+        if (navigationMode) {
+            Toast.makeText(
+                this,
+                "حالت ناوبری فعال شد؛ مسیریاب را باز کنید. هاب روی نقشه باقی می‌ماند.",
+                Toast.LENGTH_LONG
+            ).show()
+            moveTaskToBack(true)
+        } else {
+            startActivity(
+                Intent(this, HudActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+            )
+        }
     }
 
     private fun confirmStop() {
-
         AlertDialog.Builder(this)
             .setTitle("خاموش کردن نرم‌افزار")
             .setMessage("آیا می‌خواهید نرم‌افزار به‌طور کامل متوقف و بسته شود؟")
             .setPositiveButton("بله، خاموش شود") { _, _ ->
-
                 Monitor.stopAll(this)
-
                 finishAffinity()
             }
             .setNegativeButton("ادامه فعالیت", null)
