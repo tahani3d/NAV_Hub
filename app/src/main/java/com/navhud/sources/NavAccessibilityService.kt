@@ -314,6 +314,11 @@ class NavAccessibilityService : AccessibilityService() {
             Monitor.onDestinationReached(this)
             return
         }
+        if (parsed.status == NavStatus.APP_CLOSED) {
+            Log.d("NavHUD", "Navigation was stopped from " + packageName)
+            Monitor.returnHomeAfterNavigationExit(this)
+            return
+        }
 
         val signature = listOf(
             parsed.command?.name ?: "",
