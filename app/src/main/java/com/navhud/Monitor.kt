@@ -11,6 +11,7 @@ object Monitor {
     const val ACTION_STOP_HUD = "com.navhud.STOP_HUD"
 
     @Volatile var active = false
+    @Volatile var navigationMode = false
     @Volatile var hudForeground = false
     @Volatile var hudFullScreen = false
     @Volatile var accessibilityConnected = false
@@ -81,6 +82,8 @@ object Monitor {
 
     fun stopAll(ctx: Context) {
         active = false
+        navigationMode = false
+        hudFullScreen = false
         ctx.stopService(Intent(ctx, MonitorService::class.java))
         ctx.stopService(Intent(ctx, com.navhud.sources.ScreenCaptureService::class.java))
         NavigationCommandManager.stop()
