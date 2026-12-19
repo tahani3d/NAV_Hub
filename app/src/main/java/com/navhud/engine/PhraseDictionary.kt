@@ -221,7 +221,12 @@ object TextAnalyzer {
 
     private fun extractRoad(text: String): String? {
         val fa = persianRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
-        if (!fa.isNullOrBlank()) return fa
+        if (!fa.isNullOrBlank()) {
+            return fa.replace(
+                Regex("\\s+(?:بپیچ(?:ید)?|ادامه دهید|حرکت کنید|برگردید|وارد شوید).*$"),
+                ""
+            ).trim()
+        }
         val en = englishRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
         if (en.isNullOrBlank()) return null
         val cleaned = en.replace(Regex("(?i)\\s+(?:turn|continue|keep|head|go)\\b.*$"), "").trim()
