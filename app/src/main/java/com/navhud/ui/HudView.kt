@@ -149,7 +149,7 @@ class HudView(context: Context) : View(context) {
         if (limit == null) return
         val unit = minOf(width, height)
         val radius = unit * 0.060f
-        val cx = radius + unit * 0.045f
+        val cx = if (mirror) width - radius - unit * 0.045f else radius + unit * 0.045f
         val cy = radius + unit * 0.045f
 
         signPaint.reset()
