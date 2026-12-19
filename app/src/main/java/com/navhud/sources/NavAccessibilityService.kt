@@ -24,6 +24,8 @@ class NavAccessibilityService : AccessibilityService() {
     private var lastSignature = ""
     private var lastSubmit = 0L
     private var lastNoTextLog = 0L
+    private var navigationWasSeen = false
+    private var noNavigationSince = 0L
     private val scanHandler = Handler(Looper.getMainLooper())
     private var overlayView: HudView? = null
     private var overlayListener: ((HudFrame) -> Unit)? = null
@@ -156,6 +158,8 @@ class NavAccessibilityService : AccessibilityService() {
         lastScan = now
 
         Monitor.activeNavPkg = packageName
+        navigationWasSeen = true
+        noNavigationSince = 0L
         scanPackage(packageName!!, event)
     }
 
@@ -177,11 +181,36 @@ class NavAccessibilityService : AccessibilityService() {
         }
 
         val seen = HashSet<String>()
+        var hasNavigationWindow = false
+        var activePackage: String? = null
+        try {
+            activePackage = rootInActiveWindow?.packageName?.toString()
+        } catch (_: Exception) {
+        }
+
         for (root in roots) {
             val pkg = try { root.packageName?.toString() } catch (_: Exception) { null }
             if (!KnownNavApps.isNav(pkg) || pkg == null || !seen.add(pkg)) continue
+            hasNavigationWindow = true
+            navigationWasSeen = true
+            noNavigationSince = 0L
             Monitor.activeNavPkg = pkg
             scanPackage(pkg, null, listOf(root))
+        }
+
+        if (Monitor.navigationMode && navigationWasSeen && !hasNavigationWindow &&
+            !activePackage.isNullOrEmpty() && activePackage != packageName &&
+            !KnownNavApps.isNav(activePackage)) {
+            val now = SystemClock.uptimeMillis()
+            if (noNavigationSince == 0L) noNavigationSince = now
+            if (now - noNavigationSince >= 2500L) {
+                Log.d("NavHUD", "Navigation app left foreground; stopping navigation hub")
+                navigationWasSeen = false
+                noNavigationSince = 0L
+                Monitor.returnHomeAfterNavigationExit(this)
+            }
+        } else if (hasNavigationWindow || KnownNavApps.isNav(activePackage)) {
+            noNavigationSince = 0L
         }
     }
 
@@ -277,6 +306,12 @@ class NavAccessibilityService : AccessibilityService() {
                 Log.d("NavHUD", "Navigation scan from " + packageName +
                     ", readable strings=" + uniqueLines.size)
             }
+            return
+        }
+
+        if (parsed.status == NavStatus.ENDED) {
+            Log.d("NavHUD", "Destination reached from " + packageName)
+            Monitor.onDestinationReached(this)
             return
         }
 
