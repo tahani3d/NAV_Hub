@@ -30,28 +30,36 @@ class HudView(context: Context) : View(context) {
         textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD; color = arrowColor
     }
 
-    private fun infoText(f: HudFrame): String? {
-        if (f.command == null) return null
-        val parts = ArrayList<String>()
-        if (showDistance) f.distanceM?.let { parts.add(if (it >= 1000) String.format("%.1f km", it / 1000f) else "$it m") }
-        if (showSpeed) speedKmh?.let { parts.add("$it km/h") }
-        return if (parts.isEmpty()) null else parts.joinToString("   ·   ")
+    private fun infoLines(f: HudFrame): List<String> {
+        if (f.command == null) return emptyList()
+        val lines = ArrayList<String>()
+        if (!f.roadName.isNullOrBlank()) lines.add(f.roadName!!)
+        if (!f.heading.isNullOrBlank()) lines.add(f.heading!!)
+        val details = ArrayList<String>()
+        if (showDistance) f.distanceM?.let { details.add(if (it >= 1000) String.format("%.1f km", it / 1000f) else "$it m") }
+        if (showSpeed) speedKmh?.let { details.add("$it km/h") }
+        if (details.isNotEmpty()) lines.add(details.joinToString("   ·   "))
+        return lines
     }
 
     override fun onDraw(c: Canvas) {
         c.drawColor(Color.BLACK)
         val f = frame
         val cmd = f.command ?: return          // nothing to show: completely black
-        val info = infoText(f)
+        val info = infoLines(f)
 
         c.save()
         if (mirror) c.scale(-1f, 1f, width / 2f, height / 2f)   // mirror only the final visual output
 
         val on = !f.flashing || FlashClock.isOn(SystemClock.uptimeMillis())
-        if (on) drawArrow(c, cmd, f, info != null)
-        if (info != null) {
-            textPaint.textSize = minOf(width, height) * 0.085f
-            c.drawText(info, width / 2f, height * 0.955f, textPaint)
+        if (on) drawArrow(c, cmd, f, info.isNotEmpty())
+        if (info.isNotEmpty()) {
+            textPaint.textSize = minOf(width, height) * 0.045f
+            val lineHeight = textPaint.textSize * 1.25f
+            val firstY = height * 0.84f - (info.size - 1) * lineHeight
+            info.forEachIndexed { index, line ->
+                c.drawText(line, width / 2f, firstY + index * lineHeight, textPaint)
+            }
         }
         c.restore()
         if (f.flashing) postInvalidateOnAnimation()
