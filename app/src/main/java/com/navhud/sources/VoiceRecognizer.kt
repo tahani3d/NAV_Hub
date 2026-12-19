@@ -75,7 +75,8 @@ class VoiceRecognizer(private val ctx: Context) {
             val conf = p.confidence * sc * (if (partial) 0.85f else 1f)
             NavigationCommandManager.submit(
                 NavResult(p.command, p.status, p.distanceM, SourceType.VOICE, null, now, conf,
-                    roundDir = p.roundDir, exitNumber = p.exitNumber)
+                    roundDir = p.roundDir, exitNumber = p.exitNumber,
+                    roadName = p.roadName, heading = p.heading)
             )
             return // only the best navigation-related hypothesis; the transcript is never stored
         }
