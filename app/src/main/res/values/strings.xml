@@ -70,4 +70,15 @@
     <string name="notif_title">Smart HUD is active</string>
     <string name="notif_text">Monitoring navigation instructions on this device</string>
     <string name="notif_stop">Stop</string>
+    <string name="road_label">Street: %1$s</string>
+    <string name="heading_label">Compass: %1$s</string>
+    <string name="dir_left">Direction: Left</string>
+    <string name="dir_right">Direction: Right</string>
+    <string name="dir_slight_left">Direction: Slight left</string>
+    <string name="dir_slight_right">Direction: Slight right</string>
+    <string name="dir_uturn_left">Direction: U-turn left</string>
+    <string name="dir_uturn_right">Direction: U-turn right</string>
+    <string name="dir_straight">Direction: Straight</string>
+    <string name="dir_roundabout">Direction: Enter roundabout</string>
+    <string name="dir_roundabout_exit">Direction: Exit roundabout</string>
 </resources>
