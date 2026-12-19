@@ -155,7 +155,9 @@ class NavAccessibilityService : AccessibilityService() {
                 timestamp = now,
                 confidence = parsed.confidence,
                 roundDir = parsed.roundDir,
-                exitNumber = parsed.exitNumber
+                exitNumber = parsed.exitNumber,
+                roadName = parsed.roadName,
+                heading = parsed.heading
             )
         )
     }
