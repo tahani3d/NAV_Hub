@@ -39,7 +39,7 @@ class NavAccessibilityService : AccessibilityService() {
             } else {
                 removeNavigationOverlay()
             }
-            scanHandler.postDelayed(this, 1000L)
+            scanHandler.postDelayed(this, 400L)
         }
     }
 
@@ -326,7 +326,7 @@ class NavAccessibilityService : AccessibilityService() {
         ).joinToString("|")
 
         val now = System.currentTimeMillis()
-        if (signature == lastSignature && now - lastSubmit < 900L) return
+        if (signature == lastSignature && now - lastSubmit < 300L) return
 
         lastSignature = signature
         lastSubmit = now
