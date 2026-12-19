@@ -42,7 +42,14 @@ object NavigationCommandManager {
         if (!tickerOn) { tickerOn = true; main.post(ticker) }
     }
 
-    fun start() {\n        if (!running) {\n            engine.reset()\n            running = true\n        }\n        ensureTicker()\n        publish()\n    }
+    fun start() {
+        if (!running) {
+            engine.reset()
+            running = true
+        }
+        ensureTicker()
+        publish()
+    }
     fun stop() { running = false; engine.reset(); publish() }
 
     fun addListener(l: (HudFrame) -> Unit) {
