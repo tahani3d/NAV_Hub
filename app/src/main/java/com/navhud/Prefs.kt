@@ -15,6 +15,12 @@ object Prefs {
         )
     }
 
+    var navigationMode: Boolean
+        get() = sp.getBoolean("navigationMode", false)
+        set(value) {
+            sp.edit().putBoolean("navigationMode", value).apply()
+        }
+
     var mirror: Boolean
         get() = sp.getBoolean("mirror", true)
         set(value) {
