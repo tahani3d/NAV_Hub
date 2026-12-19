@@ -101,7 +101,10 @@ class HudView(context: Context) : View(context) {
         c.restore()
 
         if (speeding) {
+            c.save()
+            if (mirror) c.scale(-1f, 1f, width / 2f, height / 2f)
             drawSpeedingAlert(c, currentSpeed!!, now)
+            c.restore()
             postInvalidateDelayed(250L)
         } else if (hazard.active && hazard.warningOn) {
             drawHazardAlert(c)
