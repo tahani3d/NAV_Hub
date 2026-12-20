@@ -188,6 +188,29 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showSpecialPermissionReminder() {
+        val missingAccessibility = !Perms.accessibilityEnabled(this)
+        val missingListener = !Perms.listenerEnabled(this)
+        if (!missingAccessibility && !missingListener) return
+
+        val message = if (missingAccessibility && missingListener) {
+            "برای تشخیص فلش و حفظ اعلان‌های مسیریابی، دسترسی‌پذیری و دسترسی اعلان‌ها باید فعال شوند."
+        } else if (missingAccessibility) {
+            "برای تشخیص فرمان حرکت و نمایش فلش، سرویس دسترس‌پذیری NAV_Hub را فعال کنید."
+        } else {
+            "برای دریافت اعلان‌های مسیریابی، دسترسی اعلان‌ها را برای NAV_Hub فعال کنید."
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("تکمیل دسترسی‌های ضروری")
+            .setMessage(message)
+            .setPositiveButton("راهنمای فعال‌سازی") { _, _ ->
+                openNextPermissionStep()
+            }
+            .setNegativeButton("بعداً", null)
+            .show()
+    }
+
     private fun startMode(navigationMode: Boolean) {
         pendingNavigationMode = navigationMode
         if (!Perms.locationGranted(this)) {
