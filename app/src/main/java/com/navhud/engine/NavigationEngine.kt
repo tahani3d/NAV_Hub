@@ -116,6 +116,16 @@ class NavigationEngine(
     private fun applyStatus(r: NavResult): Decision {
         when (r.status) {
             NavStatus.APP_CLOSED -> {
+                val backgroundNavApp = r.sourceApp?.let {
+                    it.contains("balad", ignoreCase = true) ||
+                        it.contains("neshan", ignoreCase = true) ||
+                        it.contains("rajman", ignoreCase = true)
+                } == true
+                if (backgroundNavApp) {
+                    // A backgrounded Balad/Neshan app may emit a closed-screen status.
+                    // Preserve the last maneuver until an explicit navigation end is detected.
+                    return Decision.IGNORED_HEARTBEAT
+                }
                 cur = null
                 pending = null
                 holdUntil = 0L
