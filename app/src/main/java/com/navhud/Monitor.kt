@@ -27,6 +27,8 @@ object Monitor {
     @Volatile var destinationHandled: Boolean = false
 
     @Volatile var speedLimitKmh: Int? = null
+    @Volatile var visualSpeedWarning: Boolean = false
+    @Volatile var visualSpeedWarningAt: Long = 0L
     @Volatile var currentSpeedKmh: Int? = null
     @Volatile var roadName: String? = null
     @Volatile var hazardLabel: String? = null
@@ -133,6 +135,8 @@ object Monitor {
         activeNavPkg = null
         roadName = null
         speedLimitKmh = null
+        visualSpeedWarning = false
+        visualSpeedWarningAt = 0L
         currentSpeedKmh = null
         navigationMode = false
         Prefs.navigationMode = false
