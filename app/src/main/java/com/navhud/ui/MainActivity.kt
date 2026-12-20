@@ -26,6 +26,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingNavigationMode = false
     private var permissionSetupInProgress = false
     private var permissionSettingsStep = 0
+    private var waitingForAppInfoReturn = false
+    private var restrictedSettingsGuideShown = false
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -161,6 +163,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openNextPermissionStep() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            !Perms.accessibilityEnabled(this) && !restrictedSettingsGuideShown) {
+            restrictedSettingsGuideShown = true
+            AlertDialog.Builder(this)
+                .setTitle("مرحله اول: اجازه دسترسی محدود")
+                .setMessage("ابتدا صفحه اطلاعات برنامه باز می‌شود. در آن صفحه منوی سه‌نقطه بالا را لمس کنید و گزینه «Allow restricted settings / مجاز کردن تنظیمات محدود» را تأیید کنید. سپس به NAV_Hub برگردید تا مرحله دسترس‌پذیری باز شود. این لمس باید توسط خودتان انجام شود؛ اندروید اجازه انجام خودکار آن را به برنامه نمی‌دهد.")
+                .setPositiveButton("باز کردن اطلاعات برنامه") { _, _ ->
+                    waitingForAppInfoReturn = true
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + packageName)))
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+            return
+        }
+
         val action = when {
             !Perms.accessibilityEnabled(this) -> Settings.ACTION_ACCESSIBILITY_SETTINGS
             !Perms.listenerEnabled(this) -> Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
@@ -180,13 +198,27 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!permissionSetupInProgress) {
+        if (waitingForAppInfoReturn) {
+            waitingForAppInfoReturn = false
+            showAccessibilityEnableGuide()
+        } else if (!permissionSetupInProgress) {
             showSpecialPermissionReminder()
         }
         if (Monitor.active && Monitor.navigationMode && Prefs.ocrEnabled && !Monitor.ocrRunning) {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             captureLauncher.launch(manager.createScreenCaptureIntent())
         }
+    }
+
+    private fun showAccessibilityEnableGuide() {
+        AlertDialog.Builder(this)
+            .setTitle("مرحله بعد: دسترس‌پذیری")
+            .setMessage("اگر محدودیت دسترسی را در صفحه اطلاعات برنامه مجاز کردید، اکنون به تنظیمات دسترس‌پذیری بروید، NAV_Hub را انتخاب کنید و کلید استفاده از سرویس را روشن کنید. تأیید نهایی اندروید را نیز بزنید.")
+            .setPositiveButton("باز کردن دسترس‌پذیری") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .setNegativeButton("بعداً", null)
+            .show()
     }
 
     private fun showSpecialPermissionReminder() {
