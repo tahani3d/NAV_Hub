@@ -23,6 +23,7 @@ object Monitor {
     @Volatile var voiceRunning = false
     @Volatile var voiceNote: String = ""
     @Volatile var activeNavPkg: String? = null
+    @Volatile var navigationRootVisible: Boolean = false
     @Volatile var destinationReachedAt: Long = 0L
     @Volatile var destinationHandled: Boolean = false
 
@@ -133,6 +134,7 @@ object Monitor {
         destinationHandled = false
         destinationReachedAt = 0L
         activeNavPkg = null
+        navigationRootVisible = false
         roadName = null
         speedLimitKmh = null
         visualSpeedWarning = false
