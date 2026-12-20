@@ -81,9 +81,6 @@ class HudActivity : AppCompatActivity() {
             }
         }
 
-        window.attributes = window.attributes.also {
-            it.screenBrightness = 1f
-        }
 
         requestedOrientation =
             if (Prefs.autoRotate) {
@@ -131,6 +128,7 @@ class HudActivity : AppCompatActivity() {
         hud.showDistance = Prefs.showDistance
         hud.showSpeed = Prefs.showSpeed
         hud.showExit = Prefs.showExit
+        window.attributes = window.attributes.also { it.screenBrightness = Prefs.hudBrightness / 100f }
 
         Monitor.hudForeground = true
         Monitor.hudFullScreen = !isInMultiWindowMode
