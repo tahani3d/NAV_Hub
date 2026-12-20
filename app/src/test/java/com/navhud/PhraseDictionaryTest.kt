@@ -114,6 +114,18 @@ class PhraseDictionaryTest {
         assertEquals("خیابان آزادی", parsed.roadName)
     }
 
+    @Test fun nonGoogleAppsRejectInternalUiLabelsAsRoadNames() {
+        assertNull(
+            TextAnalyzer.extractRoadNameForOtherApps(
+                listOf("نشان", "مسیریابی", "جستجو", "فعالیت پس زمینه", "ImageView")
+            )
+        )
+        assertEquals(
+            "خیابان آزادی",
+            TextAnalyzer.extractRoadNameForOtherApps(listOf("خیابان آزادی"))
+        )
+    }
+
     @Test fun bannerRoadNameAndDirectionalGlyphs() {
         assertEquals(Command.LEFT, cmd("←"))
         assertEquals(Command.RIGHT, cmd("→"))
