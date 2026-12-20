@@ -37,10 +37,7 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (permissionSetupInProgress) {
-            if (granted) continuePermissionSetup() else {
-                permissionSetupInProgress = false
-                Toast.makeText(this, "برای تکمیل راه‌اندازی، دسترسی ردشده را بعداً فعال کنید.", Toast.LENGTH_LONG).show()
-            }
+            continuePermissionSetup()
         }
     }
 
@@ -144,30 +141,18 @@ class MainActivity : AppCompatActivity() {
     private fun continuePermissionSetup() {
         if (!permissionSetupInProgress || isFinishing) return
 
-        if (!Perms.accessibilityEnabled(this)) {
-            permissionSettingsStep = 1
-            setupSettingsLauncher.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            return
-        }
-
-        if (!Perms.listenerEnabled(this)) {
-            permissionSettingsStep = 2
-            setupSettingsLauncher.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            return
-        }
-
         if (!Perms.locationGranted(this)) {
             setupPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
             return
         }
 
-        if (android.os.Build.VERSION.SDK_INT >= 33 && !Perms.postNotifGranted(this)) {
-            setupPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (!Perms.micGranted(this)) {
+            setupPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
 
-        if (Prefs.voiceEnabled && !Perms.micGranted(this)) {
-            setupPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !Perms.postNotifGranted(this)) {
+            setupPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             return
         }
 
