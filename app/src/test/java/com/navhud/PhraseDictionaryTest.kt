@@ -103,5 +103,26 @@ class PhraseDictionaryTest {
         assertEquals("Main Street", parsed.roadName)
     }
 
+    @Test fun nearestUpcomingManeuverWinsOverLaterInstruction() {
+        val parsed = TextAnalyzer.analyze(listOf(
+            "In 200 m turn left",
+            "In 900 m turn right",
+            "Continue straight"
+        ))!!
+        assertEquals(Command.LEFT, parsed.command)
+        assertEquals(200, parsed.distanceM)
+    }
+
+    @Test fun otherNavigationAppsKeepPersianStreetAndNearestArrow() {
+        val parsed = TextAnalyzer.analyzeForOtherApps(listOf(
+            "۲۰۰ متر دیگر به چپ بپیچید",
+            "به خیابان آزادی",
+            "۹۰۰ متر دیگر به راست بپیچید"
+        ))!!
+        assertEquals(Command.LEFT, parsed.command)
+        assertEquals(200, parsed.distanceM)
+        assertEquals("خیابان آزادی", parsed.roadName)
+    }
+
     @Test fun noInstruction() { assertNull(PhraseDictionary.parse("Good morning")) }
 }
