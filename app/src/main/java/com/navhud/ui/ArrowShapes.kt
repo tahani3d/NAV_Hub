@@ -14,7 +14,7 @@ import com.navhud.engine.RoundDir
 class Shape(val path: Path, val bounds: RectF, val ringCenter: PointF?)
 
 object ArrowShapes {
-    const val STROKE = 12f
+    const val STROKE = 14f
     private val cache = HashMap<String, Shape>()
 
     fun get(c: Command, d: RoundDir): Shape = cache.getOrPut("$c/$d") { build(c, d) }
