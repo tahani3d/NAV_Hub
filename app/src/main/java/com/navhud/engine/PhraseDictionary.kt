@@ -340,10 +340,12 @@ object TextAnalyzer {
             }
         }
 
+        // Prefer the nearest upcoming maneuver; when distance is unavailable,
+        // preserve screen reading order instead of selecting a later instruction.
         val maneuver = candidates
             .filter { it.confidence >= 0.45f }
-            .sortedBy { it.confidence }
-            .lastOrNull()
+            .minWithOrNull(compareBy<Parsed> { it.distanceM ?: Int.MAX_VALUE }
+                .thenByDescending { it.confidence })
 
         val road = extractRoadNameForOtherApps(useful)
         if (base == null && maneuver == null && road == null) return null
@@ -392,10 +394,12 @@ object TextAnalyzer {
             if (pair?.command != null) commandCandidates.add(pair)
         }
 
+        // The first/nearest instruction is the current maneuver. Do not select
+        // a later instruction merely because it appears later in the screen text.
         val maneuver = commandCandidates
             .filter { it.confidence >= 0.55f }
-            .sortedBy { it.confidence }
-            .lastOrNull()
+            .minWithOrNull(compareBy<Parsed> { it.distanceM ?: Int.MAX_VALUE }
+                .thenByDescending { it.confidence })
 
         if (status != null && status.status != NavStatus.NO_INSTRUCTION) return status
         if (maneuver == null && road == null && heading == null && status == null) return null
