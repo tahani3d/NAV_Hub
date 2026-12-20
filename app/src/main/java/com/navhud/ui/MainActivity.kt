@@ -234,6 +234,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun activateMode(navigationMode: Boolean) {
+        Monitor.manuallyStopped = false
         Monitor.navigationMode = navigationMode
         Prefs.navigationMode = navigationMode
         Monitor.hudFullScreen = false
