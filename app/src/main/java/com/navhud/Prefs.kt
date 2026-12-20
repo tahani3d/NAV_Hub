@@ -13,13 +13,6 @@ object Prefs {
             "navhud",
             Context.MODE_PRIVATE
         )
-        sp.edit()
-            .putBoolean("showDistance", true)
-            .putBoolean("showSpeed", true)
-            .putBoolean("showExit", true)
-            .putBoolean("ocr", true)
-            .putBoolean("voice", true)
-            .apply()
     }
 
     var hudBrightness: Int
