@@ -24,8 +24,6 @@ class NavAccessibilityService : AccessibilityService() {
     private var lastSignature = ""
     private var lastSubmit = 0L
     private var lastNoTextLog = 0L
-    private var navigationWasSeen = false
-    private var noNavigationSince = 0L
     private val scanHandler = Handler(Looper.getMainLooper())
     private var overlayView: HudView? = null
     private var overlayListener: ((HudFrame) -> Unit)? = null
@@ -39,7 +37,7 @@ class NavAccessibilityService : AccessibilityService() {
             } else {
                 removeNavigationOverlay()
             }
-            scanHandler.postDelayed(this, 400L)
+            scanHandler.postDelayed(this, 250L)
         }
     }
 
@@ -63,7 +61,7 @@ class NavAccessibilityService : AccessibilityService() {
         Monitor.accessibilityConnected = true
         scanHandler.removeCallbacks(periodicScan)
         scanHandler.post(periodicScan)
-        Log.d("NavHUD", "Accessibility service connected; one-second polling enabled")
+        Log.d("NavHUD", "Accessibility service connected; continuous multi-window polling enabled")
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -158,8 +156,6 @@ class NavAccessibilityService : AccessibilityService() {
         lastScan = now
 
         Monitor.activeNavPkg = packageName
-        navigationWasSeen = true
-        noNavigationSince = 0L
         scanPackage(packageName!!, event)
     }
 
@@ -180,38 +176,21 @@ class NavAccessibilityService : AccessibilityService() {
             Log.d("NavHUD", "Periodic window scan failed: " + e.message)
         }
 
-        val seen = HashSet<String>()
-        var hasNavigationWindow = false
-        var activePackage: String? = null
-        try {
-            activePackage = rootInActiveWindow?.packageName?.toString()
-        } catch (_: Exception) {
-        }
-
+        val groupedRoots = LinkedHashMap<String, ArrayList<AccessibilityNodeInfo>>()
         for (root in roots) {
             val pkg = try { root.packageName?.toString() } catch (_: Exception) { null }
-            if (!KnownNavApps.isNav(pkg) || pkg == null || !seen.add(pkg)) continue
-            hasNavigationWindow = true
-            navigationWasSeen = true
-            noNavigationSince = 0L
-            Monitor.activeNavPkg = pkg
-            scanPackage(pkg, null, listOf(root))
+            if (!KnownNavApps.isNav(pkg) || pkg == null) continue
+            val list = groupedRoots.getOrPut(pkg) { ArrayList<AccessibilityNodeInfo>() }
+            list.add(root)
         }
 
-        if (Monitor.navigationMode && navigationWasSeen && !hasNavigationWindow &&
-            !activePackage.isNullOrEmpty() && activePackage != packageName &&
-            !KnownNavApps.isNav(activePackage)) {
-            val now = SystemClock.uptimeMillis()
-            if (noNavigationSince == 0L) noNavigationSince = now
-            if (now - noNavigationSince >= 2500L) {
-                Log.d("NavHUD", "Navigation app left foreground; stopping navigation hub")
-                navigationWasSeen = false
-                noNavigationSince = 0L
-                Monitor.returnHomeAfterNavigationExit(this)
-            }
-        } else if (hasNavigationWindow || KnownNavApps.isNav(activePackage)) {
-            noNavigationSince = 0L
+        for ((pkg, packageRoots) in groupedRoots) {
+            Monitor.activeNavPkg = pkg
+            scanPackage(pkg, null, packageRoots)
         }
+
+        // Keep scanning when navigation is absent and wait for the next navigation app.
+
     }
 
     private fun addEventText(event: AccessibilityEvent, lines: MutableList<String>) {
@@ -299,6 +278,7 @@ class NavAccessibilityService : AccessibilityService() {
         val uniqueLines = lines.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         Monitor.updateVisualHints(uniqueLines)
         val parsed = TextAnalyzer.analyze(uniqueLines)
+        parsed?.roadName?.takeIf { it.isNotBlank() }?.let { Monitor.roadName = it }
         if (parsed == null) {
             val now = SystemClock.uptimeMillis()
             if (now - lastNoTextLog > 3000L) {
