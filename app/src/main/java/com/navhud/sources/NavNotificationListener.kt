@@ -98,7 +98,7 @@ class NavNotificationListener : NotificationListenerService() {
         isHeartbeat: Boolean
     ) {
 
-        if (!Monitor.active || !Monitor.navigationRootVisible) return
+        if (!Monitor.active) return
 
         val packageName = sbn.packageName
 
