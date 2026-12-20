@@ -69,8 +69,11 @@ object Monitor {
             ?: speedWithUnitPattern.find(normalized)?.groupValues?.getOrNull(1)?.toIntOrNull()
         if (speed != null && speed in 10..200) speedLimitKmh = speed
 
-        val detectedRoad = TextAnalyzer.extractRoadName(lines)
-            ?: TextAnalyzer.extractRoadNameForOtherApps(lines)
+        val detectedRoad = if (activeNavPkg == "com.google.android.apps.maps") {
+            TextAnalyzer.extractRoadName(lines)
+        } else {
+            TextAnalyzer.extractRoadNameForOtherApps(lines)
+        }
         detectedRoad?.let { roadName = it }
 
         val hazards = listOf(
