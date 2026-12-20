@@ -61,6 +61,32 @@ object AdapterRegistry {
         return if (adapter != null) adapter(root) else generic(root)
     }
 
+    private fun addDirectionalMetadata(
+        value: CharSequence?,
+        output: MutableList<String>
+    ) {
+        val raw = value?.toString()?.toLowerCase(java.util.Locale.ROOT) ?: return
+        val tokens = raw.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        val compact = tokens.joinToString("")
+        when {
+            tokens.any { it in setOf("left", "west") } ||
+                compact.contains("arrowleft") || compact.contains("turnleft") ||
+                compact.contains("maneuverleft") || compact.contains("leftturn") ->
+                output.add("←")
+            tokens.any { it in setOf("right", "east") } ||
+                compact.contains("arrowright") || compact.contains("turnright") ||
+                compact.contains("maneuverright") || compact.contains("rightturn") ->
+                output.add("→")
+            tokens.any { it in setOf("straight", "forward", "ahead", "up") } ||
+                compact.contains("arrowup") || compact.contains("turnstraight") ->
+                output.add("↑")
+            compact.contains("uturn") || compact.contains("u_turn") ->
+                output.add("u-turn")
+            compact.contains("roundabout") || compact.contains("rotary") ->
+                output.add("roundabout")
+        }
+    }
+
     fun generic(
         root: AccessibilityNodeInfo
     ): List<String> {
@@ -82,6 +108,7 @@ object AdapterRegistry {
                 // Read user-visible navigation content, not internal Android class or resource identifiers.
                 add(node.text)
                 add(node.contentDescription)
+                addDirectionalMetadata(node.viewIdResourceName, output)
 
                 if (android.os.Build.VERSION.SDK_INT >= 26) {
                     add(node.hintText)
