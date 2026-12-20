@@ -294,31 +294,47 @@ class NavAccessibilityService : AccessibilityService() {
         additionalRoots: List<AccessibilityNodeInfo> = emptyList()
     ) {
         val lines = ArrayList<String>()
-        if (event != null) addEventText(event, lines)
-
+        val isGoogleMaps = packageName == "com.google.android.apps.maps"
         val roots = ArrayList<AccessibilityNodeInfo>()
-        if (event != null) findEventRoot(event, packageName)?.let { roots.add(it) }
-        roots.addAll(additionalRoots)
 
-        if (event != null) {
+        if (isGoogleMaps) {
+            // Keep the existing Google Maps extraction path unchanged.
+            if (event != null) addEventText(event, lines)
+            if (event != null) findEventRoot(event, packageName)?.let { roots.add(it) }
+            roots.addAll(additionalRoots)
+
+            if (event != null) {
+                try {
+                    val activeRoot = rootInActiveWindow
+                    if (activeRoot != null && activeRoot.packageName?.toString() == packageName) {
+                        roots.add(activeRoot)
+                    }
+                } catch (e: Exception) {
+                    Log.d("NavHUD", "Active window scan failed: " + e.message)
+                }
+
+                try {
+                    for (window in windows) {
+                        val root = try { window.root } catch (_: Exception) { null }
+                        val rootPackage = root?.packageName?.toString()
+                        if (root != null && rootPackage == packageName) roots.add(root)
+                    }
+                } catch (e: Exception) {
+                    Log.d("NavHUD", "Window scan failed: " + e.message)
+                }
+            }
+        } else {
+            // For Balad and Neshan, never parse event history or background activity roots.
+            // Read only the currently visible navigation window and visible roots supplied by polling.
             try {
                 val activeRoot = rootInActiveWindow
                 if (activeRoot != null && activeRoot.packageName?.toString() == packageName) {
                     roots.add(activeRoot)
                 }
             } catch (e: Exception) {
-                Log.d("NavHUD", "Active window scan failed: " + e.message)
+                Log.d("NavHUD", "Active navigation window scan failed: " + e.message)
             }
-
-            try {
-                for (window in windows) {
-                    val root = try { window.root } catch (_: Exception) { null }
-                    val rootPackage = root?.packageName?.toString()
-                    if (root != null && rootPackage == packageName) roots.add(root)
-                }
-            } catch (e: Exception) {
-                Log.d("NavHUD", "Window scan failed: " + e.message)
-            }
+            roots.addAll(additionalRoots)
         }
 
         for (root in roots) {
@@ -331,12 +347,7 @@ class NavAccessibilityService : AccessibilityService() {
 
         val uniqueLines = lines.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         Monitor.updateVisualHints(uniqueLines)
-        if (packageName != "com.google.android.apps.maps" &&
-            TextAnalyzer.extractRoadNameForOtherApps(uniqueLines).isNullOrBlank()) {
-            TextAnalyzer.extractRoadNameFromBanner(uniqueLines)?.let {
-                Monitor.roadName = it
-            }
-        }
+
         val parsed = if (packageName == "com.google.android.apps.maps") {
             TextAnalyzer.analyze(uniqueLines)
         } else {
