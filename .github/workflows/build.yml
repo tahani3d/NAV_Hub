@@ -83,6 +83,9 @@ jobs:
 
           print("All Android XML files are valid.")
 
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
       - name: Build debug and release APK
         run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
 
@@ -103,9 +106,6 @@ jobs:
           name: NavHUD-apk-v${{ steps.apk_version.outputs.name }}
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: ignore
-
-      - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest
 
       - name: Upload test reports
         uses: actions/upload-artifact@v4
