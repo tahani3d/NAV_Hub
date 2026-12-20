@@ -110,9 +110,12 @@ class NavAccessibilityService : AccessibilityService() {
                 frame = NavigationCommandManager.engine.frame()
             }
 
+            val overlayHeight = (resources.displayMetrics.heightPixels * 0.55f).toInt()
+                .coerceAtLeast(dp(220))
+                .coerceAtMost(resources.displayMetrics.heightPixels)
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
+                overlayHeight,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
