@@ -62,7 +62,7 @@ data class EngineConfig(
     val postManeuverHoldMs: Long = 5000,
     val minConfidence: Float = 0.40f,
     val maxAgeMs: Long = 8000,
-    val steadyExpiryMs: Long = 20000,
+    val steadyExpiryMs: Long = 6000,
     val flickerHoldMs: Long = 700,
     val switchMargin: Float = 0.10f,
     val agreementWindowMs: Long = 2000,
