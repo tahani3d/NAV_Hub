@@ -181,7 +181,14 @@ class SettingsActivity : AppCompatActivity() {
         statusRow(getString(R.string.st_battery), {
             val ok = Perms.batteryUnrestricted(this)
             getString(if (ok) R.string.unrestricted else R.string.optimized) to ok
-        })
+        }, "تنظیم مصرف باتری") {
+            try {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + packageName)))
+            } catch (_: Exception) {
+                open(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            }
+        }
 
         statusRow(getString(R.string.st_restricted), { getString(R.string.restricted_note) to null })
 
