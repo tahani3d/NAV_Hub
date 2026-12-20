@@ -214,9 +214,6 @@ object TextAnalyzer {
     private val englishRoadPattern = Regex(
         "(?i)\\b(?:onto|via|follow)\\s+([^,;.!؟]{2,60}?)(?:\\s+(?:for|then|after|turn|continue|keep|head|go|bis|dann)\\b|$)"
     )
-    private val englishRoadPattern = Regex(
-        "(?i)\\b(?:onto|via|follow)\\s+([^,;.!؟]{2,60}?)(?:\\s+(?:for|then|after|turn|continue|keep|head|go|bis|dann)\\b|$)"
-    )
     private val persianRoadPattern = Regex(
         "(?i)(?:(?:به|وارد|در مسیر|در)\\s+)?((?:خیابان|بلوار|بزرگراه|اتوبان|جاده|کوچه|آزادراه|میدان|کمربندی)\\s+[^،؛,.!؟]{1,45})"
     )
