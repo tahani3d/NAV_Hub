@@ -24,6 +24,8 @@ class NavAccessibilityService : AccessibilityService() {
     private var lastSignature = ""
     private var lastSubmit = 0L
     private var lastNoTextLog = 0L
+    private var lastNavigationRootAt = 0L
+    private var noNavigationCleared = false
     private val scanHandler = Handler(Looper.getMainLooper())
     private var overlayView: HudView? = null
     private var overlayListener: ((HudFrame) -> Unit)? = null
@@ -31,12 +33,8 @@ class NavAccessibilityService : AccessibilityService() {
 
     private val periodicScan = object : Runnable {
         override fun run() {
-            if (Monitor.active) {
-                ensureNavigationOverlay()
-                scanVisibleNavigationWindows()
-            } else {
-                removeNavigationOverlay()
-            }
+            scanVisibleNavigationWindows()
+            if (Monitor.active && Monitor.navigationMode) ensureNavigationOverlay()
             scanHandler.postDelayed(this, 250L)
         }
     }
@@ -149,8 +147,7 @@ class NavAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (!Monitor.active || event == null) return
-        ensureNavigationOverlay()
+        if (event == null) return
 
         var packageName = event.packageName?.toString()
         if (packageName.isNullOrEmpty()) {
@@ -162,8 +159,13 @@ class NavAccessibilityService : AccessibilityService() {
         if (now - lastScan < 45L) return
         lastScan = now
 
+        activateNavigationMonitoring(packageName!!)
+        lastNavigationRootAt = SystemClock.uptimeMillis()
+        noNavigationCleared = false
+        Monitor.navigationRootVisible = true
         Monitor.activeNavPkg = packageName
-        scanPackage(packageName!!, event)
+        ensureNavigationOverlay()
+        scanPackage(packageName, event)
     }
 
     private fun scanVisibleNavigationWindows() {
@@ -191,13 +193,42 @@ class NavAccessibilityService : AccessibilityService() {
             list.add(root)
         }
 
-        for ((pkg, packageRoots) in groupedRoots) {
-            Monitor.activeNavPkg = pkg
-            scanPackage(pkg, null, packageRoots)
+        if (groupedRoots.isNotEmpty()) {
+            val now = SystemClock.uptimeMillis()
+            lastNavigationRootAt = now
+            noNavigationCleared = false
+            Monitor.navigationRootVisible = true
+            for ((pkg, packageRoots) in groupedRoots) {
+                activateNavigationMonitoring(pkg)
+                Monitor.activeNavPkg = pkg
+                scanPackage(pkg, null, packageRoots)
+            }
+        } else {
+            Monitor.navigationRootVisible = false
+            val now = SystemClock.uptimeMillis()
+            if (lastNavigationRootAt != 0L && now - lastNavigationRootAt >= 2500L &&
+                !noNavigationCleared) {
+                noNavigationCleared = true
+                Monitor.activeNavPkg = null
+                Monitor.roadName = null
+                Monitor.currentSpeedKmh = null
+                NavigationCommandManager.clearNavigation()
+                lastSignature = ""
+                Log.d("NavHUD", "Navigation source disappeared; stale HUD data cleared, scanner remains active")
+            }
         }
 
-        // Keep scanning when navigation is absent and wait for the next navigation app.
+    }
 
+    private fun activateNavigationMonitoring(packageName: String) {
+        if (!Monitor.active) {
+            Monitor.active = true
+            Monitor.destinationHandled = false
+            NavigationCommandManager.start()
+            Log.d("NavHUD", "Navigation detected before hub UI; monitoring activated for " + packageName)
+        }
+        Monitor.navigationMode = true
+        Prefs.navigationMode = true
     }
 
     private fun addEventText(event: AccessibilityEvent, lines: MutableList<String>) {
@@ -302,8 +333,10 @@ class NavAccessibilityService : AccessibilityService() {
             return
         }
         if (parsed.status == NavStatus.APP_CLOSED) {
-            Log.d("NavHUD", "Navigation was stopped from " + packageName)
-            Monitor.returnHomeAfterNavigationExit(this)
+            Log.d("NavHUD", "Navigation stopped in " + packageName + "; clearing the current maneuver")
+            NavigationCommandManager.clearNavigation()
+            Monitor.roadName = null
+            lastSignature = ""
             return
         }
 
