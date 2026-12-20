@@ -74,7 +74,7 @@ class HudView(context: Context) : View(context) {
         drawSpeedLimit(c, speedLimit)
 
         val cmd = f.command
-        if (cmd != null && !speeding) {
+        if (cmd != null) {
             val shape = ArrowShapes.get(cmd, f.roundDir)
             val placement = ArrowLayout.fit(
                 shape.bounds.width(),
