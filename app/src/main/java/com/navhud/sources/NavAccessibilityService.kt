@@ -208,15 +208,23 @@ class NavAccessibilityService : AccessibilityService() {
                 null
             }
             if (foregroundPackage != null && groupedRoots.containsKey(foregroundPackage)) {
-                val selectedRoots = groupedRoots[foregroundPackage] ?: ArrayList<AccessibilityNodeInfo>()
                 activateNavigationMonitoring(foregroundPackage)
                 Monitor.activeNavPkg = foregroundPackage
-                scanPackage(foregroundPackage, null, selectedRoots)
+
+                // Google Maps keeps its event-driven extraction path to avoid duplicate polling work.
+                if (foregroundPackage != "com.google.android.apps.maps") {
+                    val selectedRoots = groupedRoots[foregroundPackage] ?: ArrayList<AccessibilityNodeInfo>()
+                    scanPackage(foregroundPackage, null, selectedRoots)
+                }
             } else {
                 for ((pkg, packageRoots) in groupedRoots) {
                     activateNavigationMonitoring(pkg)
                     Monitor.activeNavPkg = pkg
-                    scanPackage(pkg, null, packageRoots)
+
+                    // Google Maps is parsed from accessibility events, not the periodic fallback scan.
+                    if (pkg != "com.google.android.apps.maps") {
+                        scanPackage(pkg, null, packageRoots)
+                    }
                 }
             }
         } else {
