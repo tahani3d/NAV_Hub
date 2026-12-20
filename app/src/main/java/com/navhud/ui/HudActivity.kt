@@ -124,7 +124,7 @@ class HudActivity : AppCompatActivity() {
         super.onResume()
 
         hud.arrowColor = HudColors.ALL[Prefs.colorIndex]
-        hud.mirror = Prefs.mirror
+        hud.mirror = true
         hud.showDistance = Prefs.showDistance
         hud.showSpeed = Prefs.showSpeed
         hud.showExit = Prefs.showExit
