@@ -287,7 +287,7 @@ class NavAccessibilityService : AccessibilityService() {
         if (event != null) {
             try {
                 val activeRoot = rootInActiveWindow
-                if (activeRoot != null && KnownNavApps.isNav(activeRoot.packageName?.toString())) {
+                if (activeRoot != null && activeRoot.packageName?.toString() == packageName) {
                     roots.add(activeRoot)
                 }
             } catch (e: Exception) {
@@ -298,7 +298,7 @@ class NavAccessibilityService : AccessibilityService() {
                 for (window in windows) {
                     val root = try { window.root } catch (_: Exception) { null }
                     val rootPackage = root?.packageName?.toString()
-                    if (root != null && KnownNavApps.isNav(rootPackage)) roots.add(root)
+                    if (root != null && rootPackage == packageName) roots.add(root)
                 }
             } catch (e: Exception) {
                 Log.d("NavHUD", "Window scan failed: " + e.message)
