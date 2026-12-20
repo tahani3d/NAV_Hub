@@ -218,6 +218,23 @@ class ScreenCaptureService : Service() {
                 y += sy
             }
 
+            // Sample the navigation banner densely so small arrow changes are not missed.
+            if (Monitor.activeNavPkg != null &&
+                Monitor.activeNavPkg != "com.google.android.apps.maps") {
+                val bannerHeight = (bmp.height * 0.20f).toInt().coerceAtLeast(1)
+                val bannerStepX = (bmp.width / 96).coerceAtLeast(1)
+                val bannerStepY = (bannerHeight / 24).coerceAtLeast(1)
+                var bannerY = 0
+                while (bannerY < bannerHeight) {
+                    var bannerX = 0
+                    while (bannerX < bmp.width) {
+                        hash = hash * 31 + bmp.getPixel(bannerX, bannerY)
+                        bannerX += bannerStepX
+                    }
+                    bannerY += bannerStepY
+                }
+            }
+
             detectSpeedometerWarning(bmp, now)
             val captureTs = System.currentTimeMillis()
             lastOcr = now
@@ -242,6 +259,12 @@ class ScreenCaptureService : Service() {
                     latestPersianLines = persianLines
                     latestTopBannerLines = topBannerLines
                     Monitor.updateVisualHints(persianLines + topBannerLines)
+                    if (Monitor.activeNavPkg != null &&
+                        Monitor.activeNavPkg != "com.google.android.apps.maps") {
+                        TextAnalyzer.extractRoadNameFromBanner(topBannerLines)?.let {
+                            Monitor.roadName = it
+                        }
+                    }
                     var persianParsed = analyzeForActiveNavigationApp(persianLines + topBannerLines)
                     if (Monitor.activeNavPkg != null &&
                         Monitor.activeNavPkg != "com.google.android.apps.maps") {
