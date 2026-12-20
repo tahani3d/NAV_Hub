@@ -347,8 +347,11 @@ class ScreenCaptureService : Service() {
     }
 
     private fun analyzeForActiveNavigationApp(lines: List<String>): Parsed? {
-        val common = TextAnalyzer.analyze(lines)
-        return common ?: TextAnalyzer.analyzeForOtherApps(lines)
+        return if (Monitor.activeNavPkg == "com.google.android.apps.maps") {
+            TextAnalyzer.analyze(lines)
+        } else {
+            TextAnalyzer.analyzeForOtherApps(lines)
+        }
     }
 
     private fun submit(p: Parsed, ts: Long, hb: Boolean) {
