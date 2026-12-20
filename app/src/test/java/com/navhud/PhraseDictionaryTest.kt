@@ -92,5 +92,16 @@ class PhraseDictionaryTest {
         assertEquals("شمال", persian.heading)
     }
 
+    @Test fun latestStrongInstructionWinsOverOldSideLabel() {
+        val parsed = TextAnalyzer.analyze(listOf("left", "Turn right"))!!
+        assertEquals(Command.RIGHT, parsed.command)
+    }
+
+    @Test fun splitInstructionAndEnglishRoadAreRecovered() {
+        val parsed = TextAnalyzer.analyze(listOf("Turn", "left", "onto Main Street"))!!
+        assertEquals(Command.LEFT, parsed.command)
+        assertEquals("Main Street", parsed.roadName)
+    }
+
     @Test fun noInstruction() { assertNull(PhraseDictionary.parse("Good morning")) }
 }
