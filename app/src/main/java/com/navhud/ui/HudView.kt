@@ -51,8 +51,8 @@ class HudView(context: Context) : View(context) {
             )))
         }
         c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), contrastPaint)
-        // Keep the HUD background fully opaque and black in every mode.
-        c.drawColor(Color.BLACK)
+        // Keep the standalone HUD black; navigation overlay must remain transparent.
+        if (!navigationMode) c.drawColor(Color.BLACK)
 
         val now = SystemClock.uptimeMillis()
         val hazard = currentHazardState(now)
@@ -145,7 +145,8 @@ class HudView(context: Context) : View(context) {
     }
 
     private fun drawArrivalMessage(canvas: Canvas) {
-        canvas.drawColor(if (navigationMode) 0x66000000 else Color.BLACK)
+        // Do not dim or cover the navigation app when drawing the floating HUD.
+        if (!navigationMode) canvas.drawColor(Color.BLACK)
         canvas.save()
         if (mirror) canvas.scale(-1f, 1f, width / 2f, height / 2f)
 
