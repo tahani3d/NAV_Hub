@@ -146,16 +146,20 @@ class SettingsActivity : AppCompatActivity() {
 
         statusRow(getString(R.string.st_notification), {
             getString(if (Perms.listenerEnabled(this)) R.string.enabled else R.string.disabled) to Perms.listenerEnabled(this)
+        })
 
         statusRow(getString(R.string.st_capture), { getString(R.string.capture_note) to null })
         statusRow(getString(R.string.st_mic), {
             getString(if (Perms.micGranted(this)) R.string.granted else R.string.not_granted) to Perms.micGranted(this)
+        })
 
         statusRow(getString(R.string.st_postnotif), {
             getString(if (Perms.postNotifGranted(this)) R.string.granted else R.string.not_granted) to Perms.postNotifGranted(this)
+        })
 
         statusRow(getString(R.string.st_location), {
             getString(if (Perms.locationGranted(this)) R.string.granted else R.string.not_granted) to Perms.locationGranted(this)
+        })
 
         statusRow(getString(R.string.st_brightness), { getString(R.string.brightness_note) to true })
         statusRow(getString(R.string.st_service), {
@@ -164,6 +168,7 @@ class SettingsActivity : AppCompatActivity() {
         statusRow(getString(R.string.st_battery), {
             val ok = Perms.batteryUnrestricted(this)
             getString(if (ok) R.string.unrestricted else R.string.optimized) to ok
+        })
 
         statusRow(getString(R.string.st_restricted), { getString(R.string.restricted_note) to null })
 
