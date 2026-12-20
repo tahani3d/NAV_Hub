@@ -143,6 +143,7 @@ class SettingsActivity : AppCompatActivity() {
         box.addView(header(getString(R.string.sec_status)))
         statusRow(getString(R.string.st_accessibility), {
             getString(if (Perms.accessibilityEnabled(this)) R.string.enabled else R.string.disabled) to Perms.accessibilityEnabled(this)
+        })
 
         statusRow(getString(R.string.st_notification), {
             getString(if (Perms.listenerEnabled(this)) R.string.enabled else R.string.disabled) to Perms.listenerEnabled(this)
