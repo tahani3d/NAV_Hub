@@ -112,9 +112,19 @@ class NavNotificationListener : NotificationListenerService() {
 
         if (texts.isEmpty()) return
 
-        val parsed = TextAnalyzer.analyze(texts) ?: return
+        val parsed = if (packageName == "com.google.android.apps.maps") {
+            TextAnalyzer.analyze(texts)
+        } else {
+            TextAnalyzer.analyzeForOtherApps(texts)
+        } ?: return
 
         Monitor.activeNavPkg = packageName
+
+        val road = parsed.roadName ?: if (packageName == "com.google.android.apps.maps") {
+            TextAnalyzer.extractRoadName(texts)
+        } else {
+            TextAnalyzer.extractRoadNameForOtherApps(texts)
+        }
 
         NavigationCommandManager.submit(
             NavResult(
@@ -128,7 +138,7 @@ class NavNotificationListener : NotificationListenerService() {
                 roundDir = parsed.roundDir,
                 exitNumber = parsed.exitNumber,
                 heartbeat = isHeartbeat,
-                roadName = parsed.roadName,
+                roadName = road,
                 heading = parsed.heading
             )
         )
