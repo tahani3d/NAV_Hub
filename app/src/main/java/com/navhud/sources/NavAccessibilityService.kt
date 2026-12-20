@@ -81,7 +81,7 @@ class NavAccessibilityService : AccessibilityService() {
         val existing = overlayView
         if (existing != null && existing.isAttachedToWindow) {
             existing.navigationMode = true
-            existing.mirror = Prefs.mirror
+            existing.mirror = true
             existing.arrowColor = HudColors.ALL[Prefs.colorIndex]
             existing.showDistance = Prefs.showDistance
             existing.showSpeed = Prefs.showSpeed
