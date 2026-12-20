@@ -179,6 +179,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!permissionSetupInProgress) {
+            showSpecialPermissionReminder()
+        }
         if (Monitor.active && Monitor.navigationMode && Prefs.ocrEnabled && !Monitor.ocrRunning) {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             captureLauncher.launch(manager.createScreenCaptureIntent())
