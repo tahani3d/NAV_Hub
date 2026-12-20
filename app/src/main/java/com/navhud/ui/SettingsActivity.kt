@@ -152,15 +152,23 @@ class SettingsActivity : AppCompatActivity() {
         statusRow(getString(R.string.st_capture), { getString(R.string.capture_note) to null })
         statusRow(getString(R.string.st_mic), {
             getString(if (Perms.micGranted(this)) R.string.granted else R.string.not_granted) to Perms.micGranted(this)
-        })
+        }, "درخواست مجوز") {
+            if (!Perms.micGranted(this)) permLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
 
         statusRow(getString(R.string.st_postnotif), {
             getString(if (Perms.postNotifGranted(this)) R.string.granted else R.string.not_granted) to Perms.postNotifGranted(this)
-        })
+        }, "درخواست مجوز") {
+            if (Build.VERSION.SDK_INT >= 33 && !Perms.postNotifGranted(this)) {
+                permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
 
         statusRow(getString(R.string.st_location), {
             getString(if (Perms.locationGranted(this)) R.string.granted else R.string.not_granted) to Perms.locationGranted(this)
-        })
+        }, "درخواست مجوز") {
+            if (!Perms.locationGranted(this)) permLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
 
         statusRow(getString(R.string.st_brightness), { getString(R.string.brightness_note) to true })
         statusRow(getString(R.string.st_service), {
