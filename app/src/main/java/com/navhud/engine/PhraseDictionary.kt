@@ -305,6 +305,29 @@ object TextAnalyzer {
         return null
     }
 
+    fun extractRoadNameFromBanner(lines: List<String>): String? {
+        val ignored = listOf(
+            "مسیریابی", "راهنمای مسیر", "ادامه دهید", "مستقیم", "به چپ",
+            "به راست", "بپیچید", "دوربرگردان", "خروجی", "به مقصد",
+            "در حال", "بعد از", "کیلومتر", "متر", "سرعت", "ترافیک",
+            "محدودیت", "رسیدید", "رسیده اید", "شروع کنید"
+        )
+        val candidates = lines.map { it.trim().trim(',', '.', '،', '؛', ':') }
+            .filter { it.length in 4..55 }
+            .filter { line -> line.any { it in 'ا'..'ی' || it in 'ء'..'ئ' } }
+            .filter { line -> line.none { it.isDigit() } }
+            .filter { line ->
+                val normalized = PhraseDictionary.normalize(line)
+                ignored.none { normalized.contains(PhraseDictionary.normalize(it)) }
+            }
+            .filter { line ->
+                val words = line.split(Regex("\\s+")).filter { it.isNotBlank() }
+                words.size >= 2 || line.length >= 6
+            }
+            .distinct()
+        return candidates.maxByOrNull { it.length }
+    }
+
     fun analyzeForOtherApps(lines: List<String>): Parsed? {
         val useful = lines.map { it.trim() }.filter { it.isNotEmpty() }
         if (useful.isEmpty()) return null
