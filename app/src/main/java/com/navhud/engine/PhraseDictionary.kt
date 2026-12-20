@@ -394,12 +394,10 @@ object TextAnalyzer {
             if (pair?.command != null) commandCandidates.add(pair)
         }
 
-        // The first/nearest instruction is the current maneuver. Do not select
-        // a later instruction merely because it appears later in the screen text.
         val maneuver = commandCandidates
             .filter { it.confidence >= 0.55f }
-            .minWithOrNull(compareBy<Parsed> { it.distanceM ?: Int.MAX_VALUE }
-                .thenByDescending { it.confidence })
+            .sortedBy { it.confidence }
+            .lastOrNull()
 
         if (status != null && status.status != NavStatus.NO_INSTRUCTION) return status
         if (maneuver == null && road == null && heading == null && status == null) return null
