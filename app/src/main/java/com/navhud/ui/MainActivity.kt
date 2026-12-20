@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,7 +91,42 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(12) }
         )
 
+        val setupButton = android.widget.Button(this).apply {
+            text = "راهنمای فعال‌سازی دسترسی‌ها"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(0xFF245A80.toInt())
+            setOnClickListener { openNextPermissionStep() }
+        }
+        root.addView(setupButton, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(8) })
+
         setContentView(root)
+    }
+
+    private fun openNextPermissionStep() {
+        val action = when {
+            !Perms.accessibilityEnabled(this) -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+            !Perms.listenerEnabled(this) -> Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+            !Perms.locationGranted(this) -> {
+                locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                return
+            }
+            else -> Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+        }
+        val intent = if (action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS) {
+            Intent(action, android.net.Uri.parse("package:" + packageName))
+        } else {
+            Intent(action)
+        }
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Monitor.active && Monitor.navigationMode && Prefs.ocrEnabled && !Monitor.ocrRunning) {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            captureLauncher.launch(manager.createScreenCaptureIntent())
+        }
     }
 
     private fun startMode(navigationMode: Boolean) {
