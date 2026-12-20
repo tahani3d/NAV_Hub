@@ -52,6 +52,12 @@ object NavigationCommandManager {
     }
     fun stop() { running = false; engine.reset(); publish() }
 
+    @Synchronized
+    fun clearNavigation() {
+        engine.reset()
+        publish()
+    }
+
     fun addListener(l: (HudFrame) -> Unit) {
         listeners.add(l); ensureTicker()
         val f = engine.frame()
