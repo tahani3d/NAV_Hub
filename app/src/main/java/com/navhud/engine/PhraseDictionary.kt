@@ -241,12 +241,6 @@ object TextAnalyzer {
             if (cleaned.length in 2..60) return cleaned
         }
 
-        val en = englishRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
-        if (!en.isNullOrBlank()) {
-            val cleaned = en.replace(commandNoise, "").trim()
-            if (cleaned.length in 2..60) return cleaned
-        }
-
         val suffix = internationalRoadSuffix.find(text)?.groupValues?.getOrNull(1)?.trim()
         if (!suffix.isNullOrBlank()) {
             val cleaned = suffix.replace(commandNoise, "").trim()
@@ -269,14 +263,10 @@ object TextAnalyzer {
         if (useful.isEmpty()) return null
 
         val mergedText = useful.joinToString(" ")
-        val mergedParsed = PhraseDictionary.parse(mergedText)
-        if (mergedParsed?.status == NavStatus.ENDED) return mergedParsed
-        if (mergedParsed?.status == NavStatus.APP_CLOSED) return mergedParsed
-
         val road = extractRoadName(useful)
         val heading = extractHeading(mergedText)
-        var status: Parsed? = mergedParsed?.takeIf { it.status != null }
-        var minDist: Int? = mergedParsed?.distanceM
+        var status: Parsed? = null
+        var minDist: Int? = null
 
         val commandCandidates = ArrayList<Parsed>()
         for (line in useful) {
@@ -302,7 +292,8 @@ object TextAnalyzer {
 
         val maneuver = commandCandidates
             .filter { it.confidence >= 0.75f }
-            .maxByOrNull { it.confidence }
+            .sortedBy { it.confidence }
+            .lastOrNull()
 
         if (status != null && status.status != NavStatus.NO_INSTRUCTION) return status
         if (maneuver == null && road == null && heading == null && status == null) return null
