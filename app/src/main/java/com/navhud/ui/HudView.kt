@@ -174,8 +174,8 @@ class HudView(context: Context) : View(context) {
         textPaint.reset()
         textPaint.isAntiAlias = true
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-        textPaint.color = Color.rgb(255, 145, 0)
+        textPaint.typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+        textPaint.color = Color.rgb(255, 165, 35)
         var size = minOf(width, height) * if (navigationMode) 0.156f else 0.150f
         textPaint.textSize = size
         val display = label.take(42)
@@ -184,10 +184,22 @@ class HudView(context: Context) : View(context) {
             size *= 0.92f
             textPaint.textSize = size
         }
-        textPaint.setShadowLayer(5f, 2f, 2f, Color.BLACK)
         val y = height * if (navigationMode) 0.84f else 0.80f
+        val textWidth = textPaint.measureText(display)
+        val padX = size * 0.20f
+        val padY = size * 0.22f
+        val box = RectF(
+            width / 2f - textWidth / 2f - padX,
+            y - size - padY,
+            width / 2f + textWidth / 2f + padX,
+            y + padY * 0.45f
+        )
+        signPaint.reset()
+        signPaint.isAntiAlias = true
+        signPaint.style = Paint.Style.FILL
+        signPaint.color = 0xE6000000.toInt()
+        c.drawRoundRect(box, size * 0.18f, size * 0.18f, signPaint)
         c.drawText(display, width / 2f, y, textPaint)
-        textPaint.clearShadowLayer()
     }
 
     private fun drawSpeedLimit(c: Canvas, limit: Int?) {
