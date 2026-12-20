@@ -99,7 +99,7 @@ class NavAccessibilityService : AccessibilityService() {
         try {
             val view = HudView(this).apply {
                 navigationMode = true
-                mirror = Prefs.mirror
+                mirror = true
                 arrowColor = HudColors.ALL[Prefs.colorIndex]
                 showDistance = Prefs.showDistance
                 showSpeed = Prefs.showSpeed
