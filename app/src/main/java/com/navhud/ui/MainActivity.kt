@@ -86,13 +86,6 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.start_hud),
             HudColors.ALL[0]
         ) {
-            startMode(false)
-        }
-
-        val navigationButton = bigButton(
-            getString(R.string.navigation_mode),
-            HudColors.ALL[1]
-        ) {
             startMode(true)
         }
 
@@ -104,7 +97,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         root.addView(startButton, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(navigationButton, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(stopButton, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val settingsButton = android.widget.Button(this).apply {
