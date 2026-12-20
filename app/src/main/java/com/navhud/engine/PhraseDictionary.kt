@@ -315,9 +315,15 @@ object TextAnalyzer {
             PhraseDictionary.parse(line)?.let { if (it.command != null) candidates.add(it) }
         }
 
-        for (index in 0 until useful.size - 1) {
-            PhraseDictionary.parse(useful[index] + " " + useful[index + 1])?.let {
-                if (it.command != null) candidates.add(it)
+        // Balad may split one maneuver across several accessibility nodes.
+        for (index in useful.indices) {
+            for (windowSize in 2..4) {
+                val end = index + windowSize
+                if (end <= useful.size) {
+                    PhraseDictionary.parse(useful.subList(index, end).joinToString(" "))?.let {
+                        if (it.command != null) candidates.add(it)
+                    }
+                }
             }
         }
 
@@ -325,8 +331,17 @@ object TextAnalyzer {
             if (it.command != null) candidates.add(it)
         }
 
+        // Some map controls expose only a directional glyph in their accessibility label.
+        for (line in useful) {
+            for (glyph in listOf("←", "⬅", "↰", "⇦", "→", "➡", "↱", "⇨", "↖", "↗", "↑", "⬆", "⇧")) {
+                if (line.contains(glyph)) {
+                    PhraseDictionary.parse(glyph)?.let { candidates.add(it) }
+                }
+            }
+        }
+
         val maneuver = candidates
-            .filter { it.confidence >= 0.50f }
+            .filter { it.confidence >= 0.45f }
             .sortedBy { it.confidence }
             .lastOrNull()
 
