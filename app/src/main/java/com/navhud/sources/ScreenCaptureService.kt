@@ -229,6 +229,14 @@ class ScreenCaptureService : Service() {
             lastHash = hash
             busy.set(true)
 
+            // Google Maps keeps its approved fast notification and accessibility paths.
+            // Avoid running full-screen OCR for Google Maps to reduce latency and CPU load.
+            if (Monitor.activeNavPkg == "com.google.android.apps.maps") {
+                busy.set(false)
+                bmp.recycle()
+                return
+            }
+
             if (Monitor.navigationMode && now - lastPersianOcr >= 500L) {
                 lastPersianOcr = now
                 val persianLines = recognizePersian(bmp)
