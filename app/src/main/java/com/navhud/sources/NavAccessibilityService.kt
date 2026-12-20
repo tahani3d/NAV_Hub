@@ -237,7 +237,10 @@ class NavAccessibilityService : AccessibilityService() {
             Monitor.navigationRootVisible = false
             val now = SystemClock.uptimeMillis()
             val backgroundNavigationApp = Monitor.activeNavPkg?.let {
-                it == "com.balad.android" || it == "com.neshan"
+                it != "com.google.android.apps.maps" &&
+                    (it.contains("balad", ignoreCase = true) ||
+                     it.contains("neshan", ignoreCase = true) ||
+                     it.contains("rajman", ignoreCase = true))
             } == true
             if (!backgroundNavigationApp &&
                 lastNavigationRootAt != 0L && now - lastNavigationRootAt >= 2500L &&
@@ -403,15 +406,17 @@ class NavAccessibilityService : AccessibilityService() {
             return
         }
         if (parsed.status == NavStatus.APP_CLOSED) {
-            if (packageName == "com.google.android.apps.maps") {
-                Log.d("NavHUD", "Google Maps navigation stopped; clearing the current maneuver")
-                NavigationCommandManager.clearNavigation()
-                Monitor.roadName = null
-                lastSignature = ""
-            } else {
+            if (packageName.contains("balad", ignoreCase = true) ||
+                packageName.contains("neshan", ignoreCase = true) ||
+                packageName.contains("rajman", ignoreCase = true)) {
                 // Balad and Neshan may move their navigation UI to the background.
                 // Do not interpret that transition as an explicit navigation stop.
                 Log.d("NavHUD", "Background navigation state retained for " + packageName)
+            } else {
+                Log.d("NavHUD", "Navigation stopped in " + packageName + "; clearing the current maneuver")
+                NavigationCommandManager.clearNavigation()
+                Monitor.roadName = null
+                lastSignature = ""
             }
             return
         }
