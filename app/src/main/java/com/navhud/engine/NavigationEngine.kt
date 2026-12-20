@@ -154,9 +154,17 @@ class NavigationEngine(
     }
 
     private fun applyStatus(r: NavResult): Decision {
-
-        // Navigation status messages never clear the last valid arrow.
-        return Decision.IGNORED_HEARTBEAT
+        when (r.status) {
+            NavStatus.APP_CLOSED, NavStatus.GPS_LOST, NavStatus.ENDED -> {
+                cur = null
+                pending = null
+                holdUntil = 0L
+                status = r.status
+                lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
+                return Decision.STATUS_APPLIED
+            }
+            else -> return Decision.IGNORED_HEARTBEAT
+        }
     }
 
     private fun applyCommand(
@@ -321,9 +329,11 @@ class NavigationEngine(
             pending = null
         }
 
-        // Clear a maneuver when its source stops refreshing it.
+        // Keep Balad and Neshan maneuvers until a new instruction or an explicit stop.
+        // Google Maps remains protected by a short stale-data timeout.
         val current = cur
-        if (current != null && now - current.lastRefresh > cfg.steadyExpiryMs) {
+        val isGoogleMaps = current?.sourceApp == "com.google.android.apps.maps"
+        if (current != null && isGoogleMaps && now - current.lastRefresh > cfg.steadyExpiryMs) {
             cur = null
             pending = null
             holdUntil = 0L
@@ -346,7 +356,8 @@ class NavigationEngine(
             ?: return HudFrame(null, status = status)
 
         val flashing =
-            holdUntil != 0L || isNear(active)
+            holdUntil != 0L ||
+                (isNear(active) && clock() - active.changedAt < cfg.postManeuverHoldMs)
 
         return HudFrame(
             command = active.command,
