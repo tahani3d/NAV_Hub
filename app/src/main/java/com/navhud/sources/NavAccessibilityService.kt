@@ -236,7 +236,11 @@ class NavAccessibilityService : AccessibilityService() {
         } else {
             Monitor.navigationRootVisible = false
             val now = SystemClock.uptimeMillis()
-            if (lastNavigationRootAt != 0L && now - lastNavigationRootAt >= 2500L &&
+            val backgroundNavigationApp = Monitor.activeNavPkg?.let {
+                it == "com.balad.android" || it == "com.neshan"
+            } == true
+            if (!backgroundNavigationApp &&
+                lastNavigationRootAt != 0L && now - lastNavigationRootAt >= 2500L &&
                 !noNavigationCleared) {
                 noNavigationCleared = true
                 Monitor.activeNavPkg = null
@@ -245,6 +249,10 @@ class NavAccessibilityService : AccessibilityService() {
                 NavigationCommandManager.clearNavigation()
                 lastSignature = ""
                 Log.d("NavHUD", "Navigation source disappeared; stale HUD data cleared, scanner remains active")
+            } else if (backgroundNavigationApp) {
+                // Keep the last Balad/Neshan maneuver while the app remains in the background.
+                // Notification updates can still refresh the maneuver without a visible window.
+                noNavigationCleared = false
             }
         }
 
@@ -395,10 +403,16 @@ class NavAccessibilityService : AccessibilityService() {
             return
         }
         if (parsed.status == NavStatus.APP_CLOSED) {
-            Log.d("NavHUD", "Navigation stopped in " + packageName + "; clearing the current maneuver")
-            NavigationCommandManager.clearNavigation()
-            Monitor.roadName = null
-            lastSignature = ""
+            if (packageName == "com.google.android.apps.maps") {
+                Log.d("NavHUD", "Google Maps navigation stopped; clearing the current maneuver")
+                NavigationCommandManager.clearNavigation()
+                Monitor.roadName = null
+                lastSignature = ""
+            } else {
+                // Balad and Neshan may move their navigation UI to the background.
+                // Do not interpret that transition as an explicit navigation stop.
+                Log.d("NavHUD", "Background navigation state retained for " + packageName)
+            }
             return
         }
 
