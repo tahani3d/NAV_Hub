@@ -211,9 +211,6 @@ object TextAnalyzer {
     private val headingPattern = Regex(
         "(?i)(north[- ]?east|north[- ]?west|south[- ]?east|south[- ]?west|north|south|east|west|شمال\\s*شرقی|شمال\\s*غربی|جنوب\\s*شرقی|جنوب\\s*غربی|شمال|جنوب|شرق|غرب|شمالی|جنوبی|شرقی|غربی)"
     )
-    private val englishRoadPattern = Regex(
-        "(?i)(?:onto|on|toward|towards|into|via|follow|auf|über|ueber|in richtung)\\s+([^,;.!؟]{2,60}?)(?:\\s+(?:for|then|after|in|turn|continue|keep|head|go|bis|dann)\\b|$)"
-    )
     private val persianRoadPattern = Regex(
         "(?i)(?:(?:به|وارد|در مسیر|در)\\s+)?((?:خیابان|بلوار|بزرگراه|اتوبان|جاده|کوچه|آزادراه|میدان|کمربندی)\\s+[^،؛,.!؟]{1,45})"
     )
@@ -233,12 +230,6 @@ object TextAnalyzer {
         if (!fa.isNullOrBlank()) {
             val cleaned = fa.replace(commandNoise, "").trim()
             return cleaned.takeIf { it.length in 4..55 }
-        }
-
-        val en = englishRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
-        if (!en.isNullOrBlank()) {
-            val cleaned = en.replace(commandNoise, "").trim()
-            if (cleaned.length in 2..60) return cleaned
         }
 
         val suffix = internationalRoadSuffix.find(text)?.groupValues?.getOrNull(1)?.trim()
