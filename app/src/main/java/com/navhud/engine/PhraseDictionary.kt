@@ -214,6 +214,9 @@ object TextAnalyzer {
     private val englishRoadPattern = Regex(
         "(?i)\\b(?:onto|via|follow)\\s+([^,;.!؟]{2,60}?)(?:\\s+(?:for|then|after|turn|continue|keep|head|go|bis|dann)\\b|$)"
     )
+    private val englishRoadPattern = Regex(
+        "(?i)\\b(?:onto|via|follow)\\s+([^,;.!؟]{2,60}?)(?:\\s+(?:for|then|after|turn|continue|keep|head|go|bis|dann)\\b|$)"
+    )
     private val persianRoadPattern = Regex(
         "(?i)(?:(?:به|وارد|در مسیر|در)\\s+)?((?:خیابان|بلوار|بزرگراه|اتوبان|جاده|کوچه|آزادراه|میدان|کمربندی)\\s+[^،؛,.!؟]{1,45})"
     )
@@ -241,6 +244,12 @@ object TextAnalyzer {
             if (cleaned.length in 2..60) return cleaned
         }
 
+        val en = englishRoadPattern.find(text)?.groupValues?.getOrNull(1)?.trim()
+        if (!en.isNullOrBlank()) {
+            val cleaned = en.replace(commandNoise, "").trim()
+            if (cleaned.length in 2..60) return cleaned
+        }
+
         val suffix = internationalRoadSuffix.find(text)?.groupValues?.getOrNull(1)?.trim()
         if (!suffix.isNullOrBlank()) {
             val cleaned = suffix.replace(commandNoise, "").trim()
@@ -259,29 +268,55 @@ object TextAnalyzer {
     }
 
     fun analyze(lines: List<String>): Parsed? {
-        var main: Parsed? = null
-        var status: Parsed? = null
-        var minDist: Int? = null
-        var road: String? = null
-        var heading: String? = null
-        for (l in lines) {
-            if (road == null) road = extractRoad(l)
-            if (heading == null) heading = extractHeading(l)
-            val p = PhraseDictionary.parse(l)
-            if (p != null) {
-                if (p.status != null && status == null) status = p
-                if (p.command != null && main == null) main = p
-                p.distanceM?.let { d -> if (minDist == null || d < minDist!!) minDist = d }
+        val useful = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (useful.isEmpty()) return null
+
+        val mergedText = useful.joinToString(" ")
+        val mergedParsed = PhraseDictionary.parse(mergedText)
+        if (mergedParsed?.status == NavStatus.ENDED) return mergedParsed
+        if (mergedParsed?.status == NavStatus.APP_CLOSED) return mergedParsed
+
+        val road = extractRoadName(useful)
+        val heading = extractHeading(mergedText)
+        var status: Parsed? = mergedParsed?.takeIf { it.status != null }
+        var minDist: Int? = mergedParsed?.distanceM
+
+        val commandCandidates = ArrayList<Parsed>()
+        for (line in useful) {
+            val parsed = PhraseDictionary.parse(line)
+            if (parsed != null) {
+                if (parsed.status != null && status == null) status = parsed
+                if (parsed.command != null) commandCandidates.add(parsed)
+                parsed.distanceM?.let { d ->
+                    if (minDist == null || d < minDist!!) minDist = d
+                }
             } else {
-                PhraseDictionary.extractDistance(PhraseDictionary.normalize(l))?.let { d ->
+                PhraseDictionary.extractDistance(PhraseDictionary.normalize(line))?.let { d ->
                     if (minDist == null || d < minDist!!) minDist = d
                 }
             }
         }
+
+        // Join only neighboring fragments to recover split accessibility instructions.
+        for (index in 0 until useful.size - 1) {
+            val pair = PhraseDictionary.parse(useful[index] + " " + useful[index + 1])
+            if (pair?.command != null) commandCandidates.add(pair)
+        }
+
+        val maneuver = commandCandidates
+            .filter { it.confidence >= 0.75f }
+            .maxByOrNull { it.confidence }
+
         if (status != null && status.status != NavStatus.NO_INSTRUCTION) return status
-        val m = main ?: return status
-        return m.copy(
-            distanceM = m.distanceM ?: minDist,
+        if (maneuver == null && road == null && heading == null && status == null) return null
+
+        return Parsed(
+            command = maneuver?.command,
+            status = status?.status,
+            roundDir = maneuver?.roundDir ?: RoundDir.UNKNOWN,
+            exitNumber = maneuver?.exitNumber,
+            distanceM = maneuver?.distanceM ?: minDist,
+            confidence = maneuver?.confidence ?: 0.55f,
             roadName = road,
             heading = heading
         )
