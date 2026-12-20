@@ -135,6 +135,62 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun recognizeTopBanner(bitmap: Bitmap): List<String> {
+        val api = persianOcr ?: return emptyList()
+        var crop: Bitmap? = null
+        var enlarged: Bitmap? = null
+        return try {
+            val height = (bitmap.height * 0.19f).toInt().coerceAtLeast(1)
+            crop = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, height)
+            enlarged = Bitmap.createScaledBitmap(crop, crop.width * 2, crop.height * 2, true)
+            api.setImage(enlarged)
+            (api.getUTF8Text() ?: "").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        } catch (e: Exception) {
+            Log.e("NavHUD", "Top banner OCR failed", e)
+            emptyList()
+        } finally {
+            if (enlarged != null && enlarged !== crop) enlarged.recycle()
+            crop?.recycle()
+        }
+    }
+
+    private fun detectTopBannerArrow(bitmap: Bitmap): Command? {
+        val left = (bitmap.width * 0.78f).toInt().coerceIn(0, bitmap.width - 1)
+        val right = (bitmap.width * 0.995f).toInt().coerceIn(left + 1, bitmap.width)
+        val top = (bitmap.height * 0.015f).toInt()
+        val bottom = (bitmap.height * 0.17f).toInt().coerceIn(top + 1, bitmap.height)
+        val mid = left + (right - left) / 2
+        var leftBright = 0
+        var rightBright = 0
+        val stepX = ((right - left) / 100).coerceAtLeast(1)
+        val stepY = ((bottom - top) / 70).coerceAtLeast(1)
+        var y = top
+        while (y < bottom) {
+            var x = left
+            while (x < right) {
+                val color = bitmap.getPixel(x, y)
+                val red = android.graphics.Color.red(color)
+                val green = android.graphics.Color.green(color)
+                val blue = android.graphics.Color.blue(color)
+                if (red > 185 && green > 185 && blue > 185 &&
+                    kotlin.math.abs(red - green) < 55 &&
+                    kotlin.math.abs(green - blue) < 55) {
+                    if (x < mid) leftBright++ else rightBright++
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        val total = leftBright + rightBright
+        if (total < 18) return null
+        val ratio = leftBright.toFloat() / rightBright.coerceAtLeast(1).toFloat()
+        return when {
+            ratio > 1.18f -> Command.LEFT
+            ratio < 0.847f -> Command.RIGHT
+            else -> null
+        }
+    }
+
     private fun onFrame(rd: ImageReader) {
         val img = rd.acquireLatestImage() ?: return
         try {
@@ -175,10 +231,29 @@ class ScreenCaptureService : Service() {
             if (Monitor.navigationMode && now - lastPersianOcr >= 500L) {
                 lastPersianOcr = now
                 val persianLines = recognizePersian(bmp)
-                if (persianLines.isNotEmpty()) {
+                val topBannerLines = if (Monitor.activeNavPkg != null &&
+                    Monitor.activeNavPkg != "com.google.android.apps.maps") {
+                    recognizeTopBanner(bmp)
+                } else {
+                    emptyList()
+                }
+                if (persianLines.isNotEmpty() || topBannerLines.isNotEmpty()) {
                     latestPersianLines = persianLines
-                    Monitor.updateVisualHints(persianLines)
-                    val persianParsed = analyzeForActiveNavigationApp(persianLines)
+                    Monitor.updateVisualHints(persianLines + topBannerLines)
+                    var persianParsed = analyzeForActiveNavigationApp(persianLines + topBannerLines)
+                    if (Monitor.activeNavPkg != null &&
+                        Monitor.activeNavPkg != "com.google.android.apps.maps") {
+                        val bannerParsed = TextAnalyzer.analyzeForOtherApps(topBannerLines)
+                        val visualArrow = detectTopBannerArrow(bmp)
+                        if (bannerParsed != null || visualArrow != null) {
+                            val base = persianParsed ?: Parsed()
+                            persianParsed = base.copy(
+                                command = visualArrow ?: bannerParsed?.command ?: base.command,
+                                distanceM = bannerParsed?.distanceM ?: base.distanceM,
+                                confidence = if (visualArrow != null) 0.76f else bannerParsed?.confidence ?: base.confidence
+                            )
+                        }
+                    }
                     if (persianParsed != null) {
                         if (persianParsed.status == NavStatus.ENDED) {
                             Monitor.onDestinationReached(this)
@@ -197,7 +272,20 @@ class ScreenCaptureService : Service() {
                     val lines = t.textBlocks.flatMap { b -> b.lines.map { it.text } }
                     val combinedLines = lines + latestPersianLines
                     Monitor.updateVisualHints(combinedLines)
-                    val p = analyzeForActiveNavigationApp(combinedLines)
+                    var p = analyzeForActiveNavigationApp(combinedLines)
+                    if (Monitor.activeNavPkg != null &&
+                        Monitor.activeNavPkg != "com.google.android.apps.maps") {
+                        val bannerParsed = TextAnalyzer.analyzeForOtherApps(latestPersianLines)
+                        val visualArrow = detectTopBannerArrow(bmp)
+                        if (bannerParsed != null || visualArrow != null) {
+                            val base = p ?: Parsed()
+                            p = base.copy(
+                                command = visualArrow ?: bannerParsed?.command ?: base.command,
+                                distanceM = bannerParsed?.distanceM ?: base.distanceM,
+                                confidence = if (visualArrow != null) 0.76f else bannerParsed?.confidence ?: base.confidence
+                            )
+                        }
+                    }
                     if (p != null) {
                         if (p.status == NavStatus.ENDED) {
                             Monitor.onDestinationReached(this)
