@@ -291,7 +291,7 @@ object TextAnalyzer {
         }
 
         val maneuver = commandCandidates
-            .filter { it.confidence >= 0.75f }
+            .filter { it.confidence >= 0.55f }
             .sortedBy { it.confidence }
             .lastOrNull()
 
