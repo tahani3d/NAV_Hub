@@ -198,11 +198,24 @@ class NavAccessibilityService : AccessibilityService() {
             lastNavigationRootAt = now
             noNavigationCleared = false
             Monitor.navigationRootVisible = true
-            for ((pkg, packageRoots) in groupedRoots) {
-                activateNavigationMonitoring(pkg)
-                Monitor.activeNavPkg = pkg
-                scanPackage(pkg, null, packageRoots)
+
+            // Prefer the foreground navigation app. Do not let a background map
+            // window overwrite the active app's maneuver or parser selection.
+            val foregroundPackage = try {
+                rootInActiveWindow?.packageName?.toString()
+            } catch (_: Exception) {
+                null
             }
+            val selectedPackage = if (foregroundPackage != null &&
+                groupedRoots.containsKey(foregroundPackage)) {
+                foregroundPackage
+            } else {
+                groupedRoots.keys.first()
+            }
+            val selectedRoots = groupedRoots[selectedPackage] ?: ArrayList<AccessibilityNodeInfo>()
+            activateNavigationMonitoring(selectedPackage)
+            Monitor.activeNavPkg = selectedPackage
+            scanPackage(selectedPackage, null, selectedRoots)
         } else {
             Monitor.navigationRootVisible = false
             val now = SystemClock.uptimeMillis()
