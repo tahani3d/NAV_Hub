@@ -156,11 +156,19 @@ class NavigationEngine(
 
     private fun applyStatus(r: NavResult): Decision {
         when (r.status) {
-            NavStatus.APP_CLOSED, NavStatus.GPS_LOST, NavStatus.ENDED -> {
+            NavStatus.APP_CLOSED -> {
                 cur = null
                 pending = null
                 holdUntil = 0L
-                status = r.status
+                status = NavStatus.APP_CLOSED
+                lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
+                return Decision.STATUS_APPLIED
+            }
+            NavStatus.GPS_LOST, NavStatus.ENDED -> {
+                // A temporary GPS loss or arrival banner must not erase the last valid arrow.
+                pending = null
+                holdUntil = 0L
+                if (cur == null) status = r.status
                 lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
                 return Decision.STATUS_APPLIED
             }
@@ -189,27 +197,25 @@ class NavigationEngine(
             )
         ) {
 
+            val unchanged = current.distance == r.distanceM &&
+                (r.roadName.isNullOrBlank() || current.roadName == r.roadName) &&
+                (r.heading.isNullOrBlank() || current.heading == r.heading) &&
+                current.roundDir == r.roundDir &&
+                current.exitNumber == r.exitNumber
+
             current.lastRefresh = now
-            current.confidence = max(
-                current.confidence,
-                confidence
-            )
+            current.confidence = max(current.confidence, confidence)
 
             // Always accept the latest distance for the same maneuver.
             // A reroute can increase distance; retaining the old value freezes the HUD.
             val distance = r.distanceM
-            if (distance != null) {
-                current.distance = distance
-            }
+            if (distance != null) current.distance = distance
             if (!r.roadName.isNullOrBlank()) current.roadName = r.roadName
             if (!r.heading.isNullOrBlank()) current.heading = r.heading
 
-            lastAcceptedTs = max(
-                lastAcceptedTs,
-                r.timestamp
-            )
+            lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
 
-            return Decision.ACCEPTED
+            return if (unchanged) Decision.DUPLICATE else Decision.ACCEPTED
         }
 
         // Refresh the next maneuver waiting during the five-second hold.
@@ -251,6 +257,15 @@ class NavigationEngine(
             }
 
             return Decision.DUPLICATE
+        }
+
+        // Suppress rapid direction flips and lower-confidence sources while the
+        // current maneuver is still fresh. A clearly stronger independent source may replace it.
+        if (current != null && current.command != command &&
+            now - current.changedAt < cfg.flickerHoldMs &&
+            (r.source == current.source || confidence < current.confidence + cfg.switchMargin)
+        ) {
+            return Decision.REJECTED_CONFLICT
         }
 
         val candidate = Active(
