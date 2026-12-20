@@ -14,6 +14,7 @@ object Monitor {
     const val ACTION_STOP_HUD = "com.navhud.STOP_HUD"
 
     @Volatile var active = false
+    @Volatile var manuallyStopped = false
     @Volatile var navigationMode = false
     @Volatile var hudForeground = false
     @Volatile var hudFullScreen = false
@@ -135,6 +136,7 @@ object Monitor {
     }
 
     fun stopAll(ctx: Context) {
+        manuallyStopped = true
         active = false
         destinationHandled = false
         destinationReachedAt = 0L
