@@ -90,7 +90,6 @@ class SettingsActivity : AppCompatActivity() {
     private fun build() {
         // ---- display ----
         box.addView(header(getString(R.string.sec_display)))
-        switchRow(getString(R.string.s_mirror), { Prefs.mirror }) { Prefs.mirror = it }
 
         box.addView(label(getString(R.string.s_color), 16f))
         val colors = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
