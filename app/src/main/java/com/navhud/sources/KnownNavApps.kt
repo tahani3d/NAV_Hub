@@ -58,7 +58,7 @@ object AdapterRegistry {
         root: AccessibilityNodeInfo
     ): List<String> {
         val adapter = adapters[pkg]
-        return if (adapter != null) adapter(root) else generic(root, pkg != "com.google.android.apps.maps")
+        return if (adapter != null) adapter(root) else generic(root, pkg != "com.google.android.apps.maps", pkg != "com.google.android.apps.maps")
     }
 
     private val metadataSplitter = Regex("[^a-z0-9]+")
@@ -94,7 +94,8 @@ object AdapterRegistry {
 
     fun generic(
         root: AccessibilityNodeInfo,
-        includeDirectionalMetadata: Boolean = true
+        includeDirectionalMetadata: Boolean = true,
+        visibleOnly: Boolean = false
     ): List<String> {
         val output = ArrayList<String>()
         val budget = intArrayOf(0)
@@ -111,12 +112,17 @@ object AdapterRegistry {
             budget[0]++
 
             try {
-                // Read user-visible navigation content, not internal Android class or resource identifiers.
+                if (visibleOnly) {
+                    val bounds = android.graphics.Rect()
+                    node.getBoundsInScreen(bounds)
+                    if (!node.isVisibleToUser || bounds.isEmpty) return
+                }
+
+                // Read visible labels and resource identifiers only; class names are implementation details.
                 add(node.text)
                 add(node.contentDescription)
                 if (includeDirectionalMetadata) {
                     addDirectionalMetadata(node.viewIdResourceName, output)
-                    addDirectionalMetadata(node.className, output)
                 }
 
                 if (android.os.Build.VERSION.SDK_INT >= 26) {
