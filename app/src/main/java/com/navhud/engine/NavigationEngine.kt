@@ -262,7 +262,7 @@ class NavigationEngine(
         // Suppress rapid direction flips and lower-confidence sources while the
         // current maneuver is still fresh. A clearly stronger independent source may replace it.
         if (current != null && current.command != command &&
-            now - current.changedAt < cfg.flickerHoldMs &&
+            now - current.changedAt < cfg.sourceFreshMs &&
             (r.source == current.source || confidence < current.confidence + cfg.switchMargin)
         ) {
             return Decision.REJECTED_CONFLICT
