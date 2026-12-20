@@ -182,13 +182,13 @@ object PhraseDictionary {
         if (straightIdx != -1 && (sideIdx == -1 || straightIdx < sideIdx))
             return Parsed(Command.STRAIGHT, distanceM = dist, confidence = 0.9f)
 
-        if (side != null) {
+        if (side != null && (SLIGHT.containsMatchIn(t) || TURN_VERB.containsMatchIn(t))) {
             val left = side == RoundDir.LEFT
             return if (SLIGHT.containsMatchIn(t))
-                Parsed(if (left) Command.SLIGHT_LEFT else Command.SLIGHT_RIGHT, distanceM = dist, confidence = 0.85f)
+                Parsed(if (left) Command.SLIGHT_LEFT else Command.SLIGHT_RIGHT, distanceM = dist, confidence = 0.88f)
             else Parsed(
                 if (left) Command.LEFT else Command.RIGHT, distanceM = dist,
-                confidence = if (TURN_VERB.containsMatchIn(t)) 0.9f else 0.65f
+                confidence = 0.92f
             )
         }
 
@@ -249,20 +249,22 @@ object TextAnalyzer {
         val mergedText = useful.joinToString(" ")
         val mergedParsed = PhraseDictionary.parse(mergedText)
         if (mergedParsed?.status == NavStatus.ENDED) return mergedParsed
+        if (mergedParsed?.status == NavStatus.APP_CLOSED) return mergedParsed
 
-        var main: Parsed? = if (mergedParsed?.command != null && mergedParsed.confidence >= 0.75f) mergedParsed else null
+        val road: String? = extractRoadName(useful)
+        val heading: String? = extractHeading(mergedText)
         var status: Parsed? = mergedParsed?.takeIf { it.status != null }
         var minDist: Int? = mergedParsed?.distanceM
-        var road: String? = extractRoadName(useful)
-        var heading: String? = extractHeading(mergedText)
 
+        val commandCandidates = ArrayList<Parsed>()
         for (line in useful) {
-            if (heading == null) heading = extractHeading(line)
             val parsed = PhraseDictionary.parse(line)
             if (parsed != null) {
                 if (parsed.status != null && status == null) status = parsed
-                if (parsed.command != null && main == null) main = parsed
-                parsed.distanceM?.let { d -> if (minDist == null || d < minDist!!) minDist = d }
+                if (parsed.command != null) commandCandidates.add(parsed)
+                parsed.distanceM?.let { d ->
+                    if (minDist == null || d < minDist!!) minDist = d
+                }
             } else {
                 PhraseDictionary.extractDistance(PhraseDictionary.normalize(line))?.let { d ->
                     if (minDist == null || d < minDist!!) minDist = d
@@ -270,10 +272,26 @@ object TextAnalyzer {
             }
         }
 
+        // Join only neighboring OCR fragments; never infer a turn from unrelated screen labels.
+        for (index in 0 until useful.size - 1) {
+            val pair = PhraseDictionary.parse(useful[index] + " " + useful[index + 1])
+            if (pair?.command != null) commandCandidates.add(pair)
+        }
+
+        val maneuver = commandCandidates
+            .filter { it.confidence >= 0.75f }
+            .maxByOrNull { it.confidence }
+
         if (status != null && status.status != NavStatus.NO_INSTRUCTION) return status
-        val maneuver = main ?: return status
-        return maneuver.copy(
-            distanceM = maneuver.distanceM ?: minDist,
+        if (maneuver == null && road == null && heading == null && status == null) return null
+
+        return Parsed(
+            command = maneuver?.command,
+            status = status?.status,
+            roundDir = maneuver?.roundDir ?: RoundDir.UNKNOWN,
+            exitNumber = maneuver?.exitNumber,
+            distanceM = maneuver?.distanceM ?: minDist,
+            confidence = maneuver?.confidence ?: 0.55f,
             roadName = road,
             heading = heading
         )
