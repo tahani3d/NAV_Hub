@@ -81,7 +81,7 @@ class NavAccessibilityService : AccessibilityService() {
         }
 
         val existing = overlayView
-        if (existing != null) {
+        if (existing != null && existing.isAttachedToWindow) {
             existing.navigationMode = true
             existing.mirror = Prefs.mirror
             existing.arrowColor = HudColors.ALL[Prefs.colorIndex]
@@ -89,6 +89,13 @@ class NavAccessibilityService : AccessibilityService() {
             existing.showSpeed = Prefs.showSpeed
             existing.showExit = Prefs.showExit
             return
+        }
+
+        // Android can detach an accessibility overlay while the service remains alive.
+        // Clear stale references and recreate the window instead of assuming it is visible.
+        if (existing != null) {
+            Log.w("NavHUD", "HUD overlay was detached; recreating it")
+            removeNavigationOverlay()
         }
 
         try {
