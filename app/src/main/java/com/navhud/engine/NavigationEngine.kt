@@ -1,4 +1,3 @@
-
 package com.navhud.engine
 
 import kotlin.math.max
@@ -30,7 +29,6 @@ class NavigationEngine(
     private var lastAcceptedTs = 0L
 
     private val recent = ArrayList<NavResult>()
-
     private var lastFrame = HudFrame.BLANK
 
     @Synchronized
@@ -46,16 +44,12 @@ class NavigationEngine(
 
     @Synchronized
     fun submit(r: NavResult): Decision {
-
         val decision = decide(r)
-
         r.decision = decision
-
         return decision
     }
 
     private fun isNear(active: Active): Boolean {
-
         return active.command != Command.STRAIGHT &&
             active.distance != null &&
             active.distance!! <= cfg.flashDistanceM
@@ -67,9 +61,7 @@ class NavigationEngine(
         roundDir: RoundDir,
         distance: Int?
     ): Boolean {
-
         if (active.command != command) return false
-
         if (
             command == Command.ROUNDABOUT_ENTER &&
             roundDir != RoundDir.UNKNOWN &&
@@ -78,80 +70,47 @@ class NavigationEngine(
         ) {
             return false
         }
-
         return true
     }
 
     private fun decide(r: NavResult): Decision {
-
         val now = clock()
 
         if (r.heartbeat) {
-
-            val command = r.command
-                ?: return Decision.IGNORED_HEARTBEAT
-
+            val command = r.command ?: return Decision.IGNORED_HEARTBEAT
             var found = false
-
             cur?.let {
                 if (it.command == command) {
                     it.lastRefresh = now
                     found = true
                 }
             }
-
             pending?.let {
                 if (it.command == command) {
                     it.lastRefresh = now
                     found = true
                 }
             }
-
-            return if (found) {
-                Decision.HEARTBEAT
-            } else {
-                Decision.IGNORED_HEARTBEAT
-            }
+            return if (found) Decision.HEARTBEAT else Decision.IGNORED_HEARTBEAT
         }
 
-        if (now - r.timestamp > cfg.maxAgeMs) {
-            return Decision.REJECTED_STALE
-        }
+        if (now - r.timestamp > cfg.maxAgeMs) return Decision.REJECTED_STALE
+        if (r.timestamp + cfg.reorderToleranceMs < lastAcceptedTs) return Decision.REJECTED_OUT_OF_ORDER
 
-        if (r.timestamp + cfg.reorderToleranceMs < lastAcceptedTs) {
-            return Decision.REJECTED_OUT_OF_ORDER
-        }
-
-        recent.removeAll {
-            now - it.timestamp > cfg.agreementWindowMs
-        }
+        recent.removeAll { now - it.timestamp > cfg.agreementWindowMs }
 
         var confidence = r.confidence * cfg.rel(r.source)
-
         val agrees = recent.any {
             it.source != r.source &&
                 it.command == r.command &&
                 it.status == r.status
         }
-
-        if (agrees) {
-            confidence = min(
-                1f,
-                confidence + cfg.agreementBonus
-            )
-        }
-
+        if (agrees) confidence = min(1f, confidence + cfg.agreementBonus)
         recent.add(r)
 
-        if (confidence < cfg.minConfidence) {
-            return Decision.REJECTED_LOW_CONFIDENCE
-        }
+        if (confidence < cfg.minConfidence) return Decision.REJECTED_LOW_CONFIDENCE
 
-        return if (r.command == null) {
-            applyStatus(r)
-        } else {
-            applyCommand(r, now, confidence)
-        }
+        return if (r.command == null) applyStatus(r) else applyCommand(r, now, confidence)
     }
 
     private fun applyStatus(r: NavResult): Decision {
@@ -181,22 +140,14 @@ class NavigationEngine(
         now: Long,
         confidence: Float
     ): Decision {
-
         val command = r.command ?: return Decision.IGNORED_HEARTBEAT
-
         val current = cur
 
         // Refresh the currently displayed maneuver.
         if (
             current != null &&
-            sameManeuver(
-                current,
-                command,
-                r.roundDir,
-                r.distanceM
-            )
+            sameManeuver(current, command, r.roundDir, r.distanceM)
         ) {
-
             val unchanged = current.distance == r.distanceM &&
                 (r.roadName.isNullOrBlank() || current.roadName == r.roadName) &&
                 (r.heading.isNullOrBlank() || current.heading == r.heading) &&
@@ -212,56 +163,41 @@ class NavigationEngine(
             if (distance != null) current.distance = distance
             if (!r.roadName.isNullOrBlank()) current.roadName = r.roadName
             if (!r.heading.isNullOrBlank()) current.heading = r.heading
-
             lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
-
             return if (unchanged) Decision.DUPLICATE else Decision.ACCEPTED
         }
 
         // Refresh the next maneuver waiting during the five-second hold.
         val waiting = pending
-
         if (
             waiting != null &&
-            sameManeuver(
-                waiting,
-                command,
-                r.roundDir,
-                r.distanceM
-            )
+            sameManeuver(waiting, command, r.roundDir, r.distanceM)
         ) {
-
             waiting.lastRefresh = now
-
             val distance = r.distanceM
             if (distance != null) waiting.distance = distance
             if (!r.roadName.isNullOrBlank()) waiting.roadName = r.roadName
             if (!r.heading.isNullOrBlank()) waiting.heading = r.heading
+            lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
 
-            lastAcceptedTs = max(
-                lastAcceptedTs,
-                r.timestamp
-            )
-
-            if (
-                waiting.distance != null &&
-                waiting.distance!! <= cfg.flashDistanceM
-            ) {
-
+            if (waiting.distance != null && waiting.distance!! <= cfg.flashDistanceM) {
                 waiting.changedAt = now
                 cur = waiting
                 pending = null
                 holdUntil = 0L
-
                 return Decision.ACCEPTED
             }
-
             return Decision.DUPLICATE
         }
 
-        // Suppress rapid direction flips and lower-confidence sources while the
-        // current maneuver is still fresh. A clearly stronger independent source may replace it.
-        if (current != null && current.command != command &&
+        // A near next maneuver or a straight-ahead update must pass the flip guard.
+        // Straight-ahead is queued so the previous flashing arrow can finish its hold.
+        val candidateNear = r.distanceM != null && r.distanceM <= cfg.flashDistanceM
+        if (
+            current != null &&
+            current.command != command &&
+            command != Command.STRAIGHT &&
+            !candidateNear &&
             now - current.changedAt < cfg.sourceFreshMs &&
             (r.source == current.source || confidence < current.confidence + cfg.switchMargin)
         ) {
@@ -282,30 +218,13 @@ class NavigationEngine(
             heading = r.heading
         )
 
-        lastAcceptedTs = max(
-            lastAcceptedTs,
-            r.timestamp
-        )
-
+        lastAcceptedTs = max(lastAcceptedTs, r.timestamp)
         status = NavStatus.ACTIVE
 
-        val candidateNear =
-            candidate.distance != null &&
-                candidate.distance!! <= cfg.flashDistanceM
-
         // Keep the previous flashing arrow briefly if the next maneuver is far away.
-        if (
-            current != null &&
-            isNear(current) &&
-            !candidateNear
-        ) {
-
+        if (current != null && isNear(current) && !candidateNear) {
             pending = candidate
-
-            if (holdUntil == 0L) {
-                holdUntil = now + cfg.postManeuverHoldMs
-            }
-
+            if (holdUntil == 0L) holdUntil = now + cfg.postManeuverHoldMs
             return Decision.ACCEPTED
         }
 
@@ -313,36 +232,24 @@ class NavigationEngine(
         cur = candidate
         pending = null
         holdUntil = 0L
-
         return Decision.ACCEPTED
     }
 
     @Synchronized
     fun tick(): Boolean {
-
         val now = clock()
 
-        if (
-            holdUntil != 0L &&
-            now >= holdUntil
-        ) {
-
+        if (holdUntil != 0L && now >= holdUntil) {
             holdUntil = 0L
-
             val waiting = pending
-
             if (waiting != null) {
-
                 waiting.changedAt = now
                 cur = waiting
                 status = NavStatus.ACTIVE
-
             } else {
-
                 // Keep the previous arrow, but stop flashing it.
                 cur?.distance = null
             }
-
             pending = null
         }
 
@@ -358,23 +265,16 @@ class NavigationEngine(
         }
 
         val frame = frame()
-
         val changed = frame != lastFrame
-
         lastFrame = frame
-
         return changed
     }
 
     @Synchronized
     fun frame(): HudFrame {
-
-        val active = cur
-            ?: return HudFrame(null, status = status)
-
-        val flashing =
-            holdUntil != 0L ||
-                (isNear(active) && clock() - active.changedAt < cfg.postManeuverHoldMs)
+        val active = cur ?: return HudFrame(null, status = status)
+        val flashing = holdUntil != 0L ||
+            (isNear(active) && clock() - active.changedAt < cfg.postManeuverHoldMs)
 
         return HudFrame(
             command = active.command,
