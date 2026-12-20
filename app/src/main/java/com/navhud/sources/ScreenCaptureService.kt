@@ -257,7 +257,8 @@ class ScreenCaptureService : Service() {
     }
 
     private fun analyzeForActiveNavigationApp(lines: List<String>): Parsed? {
-        return if (Monitor.activeNavPkg == "com.google.android.apps.maps") {
+        return if (Monitor.activeNavPkg == null ||
+            Monitor.activeNavPkg == "com.google.android.apps.maps") {
             TextAnalyzer.analyze(lines)
         } else {
             TextAnalyzer.analyzeForOtherApps(lines)
