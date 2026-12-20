@@ -18,8 +18,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.navhud.HudColors
 import com.navhud.Monitor
 import com.navhud.Perms
@@ -134,7 +132,6 @@ class HudActivity : AppCompatActivity() {
         Monitor.hudForeground = true
         Monitor.hudFullScreen = !isInMultiWindowMode
 
-        hideBars()
 
         NavigationCommandManager.addListener(listener)
 
@@ -161,26 +158,6 @@ class HudActivity : AppCompatActivity() {
         )
 
         Monitor.hudFullScreen = !isInMultiWindowMode
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-
-        if (hasFocus) {
-            hideBars()
-        }
-    }
-
-    private fun hideBars() {
-        val c = WindowInsetsControllerCompat(
-            window,
-            window.decorView
-        )
-
-        c.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-
-        c.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     @SuppressLint("MissingPermission")
