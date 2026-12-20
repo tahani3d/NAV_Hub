@@ -13,6 +13,13 @@ object Prefs {
             "navhud",
             Context.MODE_PRIVATE
         )
+        sp.edit()
+            .putBoolean("showDistance", true)
+            .putBoolean("showSpeed", true)
+            .putBoolean("showExit", true)
+            .putBoolean("ocr", true)
+            .putBoolean("voice", true)
+            .apply()
     }
 
     var hudBrightness: Int
@@ -42,19 +49,19 @@ object Prefs {
         }
 
     var showDistance: Boolean
-        get() = sp.getBoolean("showDistance", false)
+        get() = sp.getBoolean("showDistance", true)
         set(value) {
             sp.edit().putBoolean("showDistance", value).apply()
         }
 
     var showSpeed: Boolean
-        get() = sp.getBoolean("showSpeed", false)
+        get() = sp.getBoolean("showSpeed", true)
         set(value) {
             sp.edit().putBoolean("showSpeed", value).apply()
         }
 
     var showExit: Boolean
-        get() = sp.getBoolean("showExit", false)
+        get() = sp.getBoolean("showExit", true)
         set(value) {
             sp.edit().putBoolean("showExit", value).apply()
         }
