@@ -3,7 +3,6 @@ package com.navhud.ui
 import android.Manifest
 import android.content.Intent
 import android.graphics.Color
-import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.LinearLayout
@@ -19,7 +18,6 @@ import com.navhud.Perms
 import com.navhud.Prefs
 import com.navhud.R
 import com.navhud.engine.NavigationCommandManager
-import com.navhud.sources.ScreenCaptureService
 
 class MainActivity : AppCompatActivity() {
 
@@ -59,17 +57,6 @@ class MainActivity : AppCompatActivity() {
             permissionSettingsStep = 0
             continuePermissionSetup()
         }
-    }
-
-    private val captureLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val data = result.data
-        val granted = result.resultCode == RESULT_OK && data != null
-        if (!granted) {
-            Toast.makeText(this, "ضبط صفحه فعال نشد؛ حالت ناوبری با دسترسی‌پذیری ادامه می‌یابد.", Toast.LENGTH_LONG).show()
-        }
-        activateMode(pendingNavigationMode, if (granted) result.resultCode else 0, if (granted) data else null)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -196,10 +183,6 @@ class MainActivity : AppCompatActivity() {
         } else if (!permissionSetupInProgress) {
             showSpecialPermissionReminder()
         }
-        if (Monitor.active && Monitor.navigationMode && Prefs.ocrEnabled && !Monitor.ocrRunning) {
-            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            captureLauncher.launch(manager.createScreenCaptureIntent())
-        }
     }
 
     private fun showAccessibilityEnableGuide() {
@@ -247,15 +230,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun continueStartMode() {
         val navigationMode = pendingNavigationMode
-        if (navigationMode && Prefs.ocrEnabled) {
-            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            captureLauncher.launch(manager.createScreenCaptureIntent())
-        } else {
-            activateMode(navigationMode, 0, null)
-        }
+        activateMode(navigationMode)
     }
 
-    private fun activateMode(navigationMode: Boolean, resultCode: Int, data: Intent?) {
+    private fun activateMode(navigationMode: Boolean) {
         Monitor.navigationMode = navigationMode
         Prefs.navigationMode = navigationMode
         Monitor.hudFullScreen = false
@@ -267,14 +245,6 @@ class MainActivity : AppCompatActivity() {
             this,
             Intent(this, MonitorService::class.java)
         )
-
-        if (navigationMode && resultCode == RESULT_OK && data != null) {
-            val capture = Intent(this, ScreenCaptureService::class.java).apply {
-                putExtra("code", resultCode)
-                putExtra("data", data)
-            }
-            ContextCompat.startForegroundService(this, capture)
-        }
 
         if (navigationMode) {
             Toast.makeText(
