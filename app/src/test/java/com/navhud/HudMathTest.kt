@@ -32,6 +32,18 @@ class HudMathTest {
         }
     }
 
+    @Test fun navigationArrowStaysInsideItsOverlayBounds() {
+        for ((w, h) in listOf(1080f to 1320f, 900f to 1100f, 2400f to 594f)) {
+            val p = ArrowLayout.fit(120f, 180f, w, h, true, true)
+            val halfW = 60f * p.scale
+            val halfH = 90f * p.scale
+            assertTrue(p.cx - halfW >= 0f)
+            assertTrue(p.cx + halfW <= w)
+            assertTrue(p.cy - halfH >= 0f)
+            assertTrue(p.cy + halfH <= h)
+        }
+    }
+
     @Test fun colorPaletteHasNineColorsGreenFirst() {
         assertEquals(9, HudColors.ALL.size)
         assertEquals(0xFF39FF14.toInt(), HudColors.ALL[0])
