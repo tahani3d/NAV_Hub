@@ -128,6 +128,7 @@ class HudActivity : AppCompatActivity() {
         hud.showDistance = Prefs.showDistance
         hud.showSpeed = Prefs.showSpeed
         hud.showExit = Prefs.showExit
+        hud.contrastPercent = Prefs.hudContrast
         window.attributes = window.attributes.also { it.screenBrightness = Prefs.hudBrightness / 100f }
 
         Monitor.hudForeground = true
