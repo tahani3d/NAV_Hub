@@ -315,7 +315,11 @@ class NavAccessibilityService : AccessibilityService() {
 
         val uniqueLines = lines.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         Monitor.updateVisualHints(uniqueLines)
-        val parsed = TextAnalyzer.analyze(uniqueLines)
+        val parsed = if (packageName == "com.google.android.apps.maps") {
+            TextAnalyzer.analyze(uniqueLines)
+        } else {
+            TextAnalyzer.analyzeForOtherApps(uniqueLines)
+        }
         parsed?.roadName?.takeIf { it.isNotBlank() }?.let { Monitor.roadName = it }
         if (parsed == null) {
             val now = SystemClock.uptimeMillis()
