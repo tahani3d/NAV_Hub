@@ -86,11 +86,21 @@ jobs:
       - name: Build debug and release APK
         run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
 
+      - name: Add version to APK filenames
+        id: apk_version
+        shell: bash
+        run: |
+          VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          test -n "$VERSION_NAME"
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/NavHUD-v${VERSION_NAME}-release.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/NavHUD-v${VERSION_NAME}-debug.apk"
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK files
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: NavHUD-apk
+          name: NavHUD-apk-v${{ steps.apk_version.outputs.name }}
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: ignore
 
