@@ -61,23 +61,28 @@ object AdapterRegistry {
         return if (adapter != null) adapter(root) else generic(root)
     }
 
+    private val metadataSplitter = Regex("[^a-z0-9]+")
+    private val leftDirectionTokens = setOf("left", "west")
+    private val rightDirectionTokens = setOf("right", "east")
+    private val straightDirectionTokens = setOf("straight", "forward", "ahead", "up")
+
     private fun addDirectionalMetadata(
         value: CharSequence?,
         output: MutableList<String>
     ) {
         val raw = value?.toString()?.toLowerCase(java.util.Locale.ROOT) ?: return
-        val tokens = raw.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        val tokens = raw.split(metadataSplitter).filter { it.isNotEmpty() }
         val compact = tokens.joinToString("")
         when {
-            tokens.any { it in setOf("left", "west") } ||
+            tokens.any { it in leftDirectionTokens } ||
                 compact.contains("arrowleft") || compact.contains("leftarrow") || compact.contains("turnleft") ||
                 compact.contains("maneuverleft") || compact.contains("leftturn") ->
                 output.add("←")
-            tokens.any { it in setOf("right", "east") } ||
+            tokens.any { it in rightDirectionTokens } ||
                 compact.contains("arrowright") || compact.contains("rightarrow") || compact.contains("turnright") ||
                 compact.contains("maneuverright") || compact.contains("rightturn") ->
                 output.add("→")
-            tokens.any { it in setOf("straight", "forward", "ahead", "up") } ||
+            tokens.any { it in straightDirectionTokens } ||
                 compact.contains("arrowup") || compact.contains("turnstraight") ->
                 output.add("↑")
             compact.contains("uturn") || compact.contains("u_turn") ->
