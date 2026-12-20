@@ -178,7 +178,7 @@ class ScreenCaptureService : Service() {
                 if (persianLines.isNotEmpty()) {
                     latestPersianLines = persianLines
                     Monitor.updateVisualHints(persianLines)
-                    val persianParsed = TextAnalyzer.analyze(persianLines)
+                    val persianParsed = analyzeForActiveNavigationApp(persianLines)
                     if (persianParsed != null) {
                         if (persianParsed.status == NavStatus.ENDED) {
                             Monitor.onDestinationReached(this)
@@ -197,7 +197,7 @@ class ScreenCaptureService : Service() {
                     val lines = t.textBlocks.flatMap { b -> b.lines.map { it.text } }
                     val combinedLines = lines + latestPersianLines
                     Monitor.updateVisualHints(combinedLines)
-                    val p = TextAnalyzer.analyze(combinedLines)
+                    val p = analyzeForActiveNavigationApp(combinedLines)
                     if (p != null) {
                         if (p.status == NavStatus.ENDED) {
                             Monitor.onDestinationReached(this)
@@ -253,6 +253,14 @@ class ScreenCaptureService : Service() {
             Monitor.visualSpeedWarningAt = now
         } else if (now - Monitor.visualSpeedWarningAt > 1300L) {
             Monitor.visualSpeedWarning = false
+        }
+    }
+
+    private fun analyzeForActiveNavigationApp(lines: List<String>): Parsed? {
+        return if (Monitor.activeNavPkg == "com.google.android.apps.maps") {
+            TextAnalyzer.analyze(lines)
+        } else {
+            TextAnalyzer.analyzeForOtherApps(lines)
         }
     }
 
