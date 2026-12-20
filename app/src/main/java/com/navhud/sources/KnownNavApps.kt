@@ -70,11 +70,11 @@ object AdapterRegistry {
         val compact = tokens.joinToString("")
         when {
             tokens.any { it in setOf("left", "west") } ||
-                compact.contains("arrowleft") || compact.contains("turnleft") ||
+                compact.contains("arrowleft") || compact.contains("leftarrow") || compact.contains("turnleft") ||
                 compact.contains("maneuverleft") || compact.contains("leftturn") ->
                 output.add("←")
             tokens.any { it in setOf("right", "east") } ||
-                compact.contains("arrowright") || compact.contains("turnright") ||
+                compact.contains("arrowright") || compact.contains("rightarrow") || compact.contains("turnright") ||
                 compact.contains("maneuverright") || compact.contains("rightturn") ->
                 output.add("→")
             tokens.any { it in setOf("straight", "forward", "ahead", "up") } ||
@@ -109,6 +109,7 @@ object AdapterRegistry {
                 add(node.text)
                 add(node.contentDescription)
                 addDirectionalMetadata(node.viewIdResourceName, output)
+                addDirectionalMetadata(node.className, output)
 
                 if (android.os.Build.VERSION.SDK_INT >= 26) {
                     add(node.hintText)
