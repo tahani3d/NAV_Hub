@@ -65,6 +65,28 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun open(action: String) = startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
+    private fun sliderRow(title: String, min: Int, max: Int, initial: Int, changed: (Int) -> Unit) {
+        box.addView(label(title, 15f))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        val value = label(initial.toString(), 14f)
+        val seek = SeekBar(this).apply {
+            this.max = max - min
+            progress = (initial - min).coerceIn(0, max - min)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val v = progress + min
+                    value.text = v.toString()
+                    if (fromUser) changed(v)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        }
+        row.addView(seek, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(value, LinearLayout.LayoutParams(dp(42), -2))
+        box.addView(row)
+    }
+
     private fun build() {
         // ---- display ----
         box.addView(header(getString(R.string.sec_display)))
@@ -148,6 +170,11 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.btn_open)) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
+
+        // ---- HUD display tuning ----
+        box.addView(header("تنظیم تصویر HUD"))
+        sliderRow("روشنایی صفحه", 20, 100, Prefs.hudBrightness) { Prefs.hudBrightness = it }
+        sliderRow("کنتراست نمایش", 50, 150, Prefs.hudContrast) { Prefs.hudContrast = it }
 
         // ---- actions ----
         box.addView(Button(this).apply {
