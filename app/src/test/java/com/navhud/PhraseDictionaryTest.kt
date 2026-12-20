@@ -114,5 +114,15 @@ class PhraseDictionaryTest {
         assertEquals("خیابان آزادی", parsed.roadName)
     }
 
+    @Test fun bannerRoadNameAndDirectionalGlyphs() {
+        assertEquals(Command.LEFT, cmd("←"))
+        assertEquals(Command.RIGHT, cmd("→"))
+        assertEquals(
+            "خیابان آزادی",
+            TextAnalyzer.extractRoadNameFromBanner(listOf("در ۲۰۰ متر به چپ بپیچید", "خیابان آزادی"))
+        )
+        assertNull(TextAnalyzer.extractRoadNameFromBanner(listOf("در ۲۰۰ متر به چپ بپیچید", "راهنمای مسیر")))
+    }
+
     @Test fun noInstruction() { assertNull(PhraseDictionary.parse("Good morning")) }
 }
