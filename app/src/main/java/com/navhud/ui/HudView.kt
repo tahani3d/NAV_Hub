@@ -15,6 +15,8 @@ class HudView(context: Context) : View(context) {
         set(v) { field = v; invalidate() }
     var arrowColor: Int = HudColors.ALL[0]
         set(v) { field = v; arrowPaint.color = v; invalidate() }
+    var contrastPercent: Int = 100
+        set(value) { field = value.coerceIn(50, 150); invalidate() }
     var mirror = false
         set(v) { field = v; invalidate() }
     var navigationMode = false
@@ -38,6 +40,17 @@ class HudView(context: Context) : View(context) {
     private var hazardStartedAt = 0L
 
     override fun onDraw(c: Canvas) {
+        val factor = contrastPercent / 100f
+        val translate = 128f * (1f - factor)
+        val contrastPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+                factor, 0f, 0f, 0f, translate,
+                0f, factor, 0f, 0f, translate,
+                0f, 0f, factor, 0f, translate,
+                0f, 0f, 0f, 1f, 0f
+            )))
+        }
+        c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), contrastPaint)
         if (navigationMode) {
             // The navigation app remains visible underneath; this scrim only dims it.
             c.drawColor(0x55000000)
@@ -54,6 +67,7 @@ class HudView(context: Context) : View(context) {
 
         if (Monitor.destinationReachedAt > 0L) {
             drawArrivalMessage(c)
+            c.restore()
             postInvalidateDelayed(250L)
             return
         }
@@ -116,6 +130,7 @@ class HudView(context: Context) : View(context) {
             drawHazardAlert(c)
         }
 
+        c.restore()
         if (f.flashing || hazard.active) postInvalidateDelayed(30L)
         else if (Monitor.active) postInvalidateDelayed(500L)
     }
