@@ -161,6 +161,7 @@ class ScreenCaptureService : Service() {
                 y += sy
             }
 
+            detectSpeedometerWarning(bmp, now)
             val captureTs = System.currentTimeMillis()
             lastOcr = now
             if (hash == lastHash) {
@@ -218,6 +219,40 @@ class ScreenCaptureService : Service() {
             Log.e("NavHUD", "Screen capture processing failed", e)
         } finally {
             img.close()
+        }
+    }
+
+    private fun detectSpeedometerWarning(bitmap: Bitmap, now: Long) {
+        val left = 0
+        val top = (bitmap.height * 0.66f).toInt().coerceAtLeast(0)
+        val right = (bitmap.width * 0.38f).toInt().coerceAtMost(bitmap.width)
+        val bottom = bitmap.height
+        if (right <= left || bottom <= top) return
+
+        var red = 0
+        var samples = 0
+        val stepX = (right / 90).coerceAtLeast(1)
+        val stepY = ((bottom - top) / 70).coerceAtLeast(1)
+        var y = top
+        while (y < bottom) {
+            var x = left
+            while (x < right) {
+                val color = bitmap.getPixel(x, y)
+                val r = android.graphics.Color.red(color)
+                val g = android.graphics.Color.green(color)
+                val b = android.graphics.Color.blue(color)
+                if (r > 165 && g < 105 && b < 105 && r > g * 1.55 && r > b * 1.55) red++
+                samples++
+                x += stepX
+            }
+            y += stepY
+        }
+        val warning = samples > 0 && red >= 24 && red.toFloat() / samples.toFloat() > 0.012f
+        if (warning) {
+            Monitor.visualSpeedWarning = true
+            Monitor.visualSpeedWarningAt = now
+        } else if (now - Monitor.visualSpeedWarningAt > 1300L) {
+            Monitor.visualSpeedWarning = false
         }
     }
 
