@@ -15,6 +15,14 @@ object Prefs {
         )
     }
 
+    var hudBrightness: Int
+        get() = sp.getInt("hudBrightness", 100).coerceIn(20, 100)
+        set(value) { sp.edit().putInt("hudBrightness", value.coerceIn(20, 100)).apply() }
+
+    var hudContrast: Int
+        get() = sp.getInt("hudContrast", 100).coerceIn(50, 150)
+        set(value) { sp.edit().putInt("hudContrast", value.coerceIn(50, 150)).apply() }
+
     var navigationMode: Boolean
         get() = sp.getBoolean("navigationMode", false)
         set(value) {
