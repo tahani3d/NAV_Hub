@@ -79,10 +79,9 @@ object AdapterRegistry {
             budget[0]++
 
             try {
+                // Read user-visible navigation content, not internal Android class or resource identifiers.
                 add(node.text)
                 add(node.contentDescription)
-                add(node.viewIdResourceName)
-                add(node.className)
 
                 if (android.os.Build.VERSION.SDK_INT >= 26) {
                     add(node.hintText)
