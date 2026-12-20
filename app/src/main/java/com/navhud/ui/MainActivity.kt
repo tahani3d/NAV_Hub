@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.start_hud),
             HudColors.ALL[0]
         ) {
-            startMode(true)
+            startMode(false)
         }
 
         val stopButton = bigButton(
