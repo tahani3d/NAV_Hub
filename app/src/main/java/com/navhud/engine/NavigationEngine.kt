@@ -186,19 +186,11 @@ class NavigationEngine(
                 confidence
             )
 
+            // Always accept the latest distance for the same maneuver.
+            // A reroute can increase distance; retaining the old value freezes the HUD.
             val distance = r.distanceM
             if (distance != null) {
-                val previousDistance = current.distance
-                if (
-                    previousDistance != null &&
-                    distance > previousDistance + cfg.distanceNoiseM
-                ) {
-                    if (holdUntil == 0L) {
-                        holdUntil = now + cfg.postManeuverHoldMs
-                    }
-                } else {
-                    current.distance = distance
-                }
+                current.distance = distance
             }
             if (!r.roadName.isNullOrBlank()) current.roadName = r.roadName
             if (!r.heading.isNullOrBlank()) current.heading = r.heading
@@ -329,7 +321,15 @@ class NavigationEngine(
             pending = null
         }
 
-        // No automatic expiration. The last valid arrow remains visible.
+        // Clear a maneuver when its source stops refreshing it.
+        val current = cur
+        if (current != null && now - current.lastRefresh > cfg.steadyExpiryMs) {
+            cur = null
+            pending = null
+            holdUntil = 0L
+            status = NavStatus.NO_INSTRUCTION
+        }
+
         val frame = frame()
 
         val changed = frame != lastFrame
