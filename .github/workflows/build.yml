@@ -105,7 +105,6 @@ jobs:
           if-no-files-found: ignore
 
       - name: Run unit tests
-        continue-on-error: true
         run: gradle --no-daemon testDebugUnitTest
 
       - name: Upload test reports
