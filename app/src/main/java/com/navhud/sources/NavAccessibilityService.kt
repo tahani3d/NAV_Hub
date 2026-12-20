@@ -199,23 +199,26 @@ class NavAccessibilityService : AccessibilityService() {
             noNavigationCleared = false
             Monitor.navigationRootVisible = true
 
-            // Prefer the foreground navigation app. Do not let a background map
-            // window overwrite the active app's maneuver or parser selection.
+            // Use the foreground app when Android exposes it as a navigation root.
+            // Otherwise scan every visible navigation root instead of silently choosing
+            // the first package, which may belong to a background or stale map window.
             val foregroundPackage = try {
                 rootInActiveWindow?.packageName?.toString()
             } catch (_: Exception) {
                 null
             }
-            val selectedPackage = if (foregroundPackage != null &&
-                groupedRoots.containsKey(foregroundPackage)) {
-                foregroundPackage
+            if (foregroundPackage != null && groupedRoots.containsKey(foregroundPackage)) {
+                val selectedRoots = groupedRoots[foregroundPackage] ?: ArrayList<AccessibilityNodeInfo>()
+                activateNavigationMonitoring(foregroundPackage)
+                Monitor.activeNavPkg = foregroundPackage
+                scanPackage(foregroundPackage, null, selectedRoots)
             } else {
-                groupedRoots.keys.first()
+                for ((pkg, packageRoots) in groupedRoots) {
+                    activateNavigationMonitoring(pkg)
+                    Monitor.activeNavPkg = pkg
+                    scanPackage(pkg, null, packageRoots)
+                }
             }
-            val selectedRoots = groupedRoots[selectedPackage] ?: ArrayList<AccessibilityNodeInfo>()
-            activateNavigationMonitoring(selectedPackage)
-            Monitor.activeNavPkg = selectedPackage
-            scanPackage(selectedPackage, null, selectedRoots)
         } else {
             Monitor.navigationRootVisible = false
             val now = SystemClock.uptimeMillis()
