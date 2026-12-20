@@ -98,11 +98,11 @@ class NavNotificationListener : NotificationListenerService() {
         isHeartbeat: Boolean
     ) {
 
-        if (!Monitor.active) return
+        if (!Monitor.active || !Monitor.navigationRootVisible) return
 
         val packageName = sbn.packageName
 
-        if (KnownNavApps.isExcluded(packageName)) return
+        if (!KnownNavApps.isNav(packageName)) return
 
         val texts = try {
             extractTexts(sbn.notification)
