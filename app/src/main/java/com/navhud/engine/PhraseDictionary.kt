@@ -258,6 +258,93 @@ object TextAnalyzer {
         return null
     }
 
+    /**
+     * Non-Google navigation apps often split the road label across accessibility nodes.
+     * Prefer a Persian road label assembled from neighboring fragments and avoid choosing
+     * an unrelated Latin OCR fragment before the Persian street name.
+     */
+    fun extractRoadNameForOtherApps(lines: List<String>): String? {
+        val useful = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (useful.isEmpty()) return null
+
+        val candidates = ArrayList<String>()
+        for (line in useful) {
+            persianRoadPattern.findAll(line).forEach {
+                val value = it.groupValues.getOrNull(1)?.trim()
+                if (!value.isNullOrBlank()) candidates.add(value)
+            }
+        }
+
+        for (index in 0 until useful.size - 1) {
+            val joined = useful[index] + " " + useful[index + 1]
+            persianRoadPattern.findAll(joined).forEach {
+                val value = it.groupValues.getOrNull(1)?.trim()
+                if (!value.isNullOrBlank()) candidates.add(value)
+            }
+        }
+
+        val merged = useful.joinToString(" ")
+        persianRoadPattern.findAll(merged).forEach {
+            val value = it.groupValues.getOrNull(1)?.trim()
+            if (!value.isNullOrBlank()) candidates.add(value)
+        }
+
+        val bestPersian = candidates
+            .map { it.replace(commandNoise, "").trim().trim(',', '.', '،', '؛') }
+            .filter { it.length in 4..55 && it.any { ch -> ch in 'ا'..'ی' || ch in 'ء'..'ئ' } }
+            .distinct()
+            .sortedBy { it.length }
+            .firstOrNull()
+
+        if (!bestPersian.isNullOrBlank()) return bestPersian
+
+        // Keep route identifiers, but do not promote uncertain Latin OCR fragments to road names.
+        for (line in useful) {
+            routeNumberPattern.find(line)?.groupValues?.getOrNull(1)?.let { return it.trim() }
+        }
+        return null
+    }
+
+    fun analyzeForOtherApps(lines: List<String>): Parsed? {
+        val useful = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (useful.isEmpty()) return null
+
+        val base = analyze(useful)
+        val candidates = ArrayList<Parsed>()
+        for (line in useful) {
+            PhraseDictionary.parse(line)?.let { if (it.command != null) candidates.add(it) }
+        }
+
+        for (index in 0 until useful.size - 1) {
+            PhraseDictionary.parse(useful[index] + " " + useful[index + 1])?.let {
+                if (it.command != null) candidates.add(it)
+            }
+        }
+
+        PhraseDictionary.parse(useful.joinToString(" "))?.let {
+            if (it.command != null) candidates.add(it)
+        }
+
+        val maneuver = candidates
+            .filter { it.confidence >= 0.50f }
+            .sortedBy { it.confidence }
+            .lastOrNull()
+
+        val road = extractRoadNameForOtherApps(useful)
+        if (base == null && maneuver == null && road == null) return null
+
+        return Parsed(
+            command = maneuver?.command ?: base?.command,
+            status = base?.status,
+            roundDir = maneuver?.roundDir ?: base?.roundDir ?: RoundDir.UNKNOWN,
+            exitNumber = maneuver?.exitNumber ?: base?.exitNumber,
+            distanceM = maneuver?.distanceM ?: base?.distanceM,
+            confidence = maneuver?.confidence ?: base?.confidence ?: 0.50f,
+            roadName = road,
+            heading = base?.heading
+        )
+    }
+
     fun analyze(lines: List<String>): Parsed? {
         val useful = lines.map { it.trim() }.filter { it.isNotEmpty() }
         if (useful.isEmpty()) return null
