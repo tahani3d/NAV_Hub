@@ -333,6 +333,12 @@ object TextAnalyzer {
         if (useful.isEmpty()) return null
 
         val base = analyze(useful)
+        val navigationContext = useful.any {
+            PhraseDictionary.extractDistance(PhraseDictionary.normalize(it)) != null
+        } || useful.any {
+            val parsed = PhraseDictionary.parse(it)
+            parsed != null && parsed.command != null && parsed.confidence > 0.55f
+        }
         val candidates = ArrayList<Parsed>()
         for (line in useful) {
             PhraseDictionary.parse(line)?.let { if (it.command != null) candidates.add(it) }
@@ -367,6 +373,7 @@ object TextAnalyzer {
         // preserve screen reading order instead of selecting a later instruction.
         val maneuver = candidates
             .filter { it.confidence >= 0.45f }
+            .filter { navigationContext || it.confidence > 0.55f }
             .minWithOrNull(compareBy<Parsed> { it.distanceM ?: Int.MAX_VALUE }
                 .thenByDescending { it.confidence })
 
@@ -374,7 +381,7 @@ object TextAnalyzer {
         if (base == null && maneuver == null && road == null) return null
 
         return Parsed(
-            command = maneuver?.command ?: base?.command,
+            command = maneuver?.command ?: if (navigationContext || (base?.confidence ?: 0f) > 0.55f) base?.command else null,
             status = base?.status,
             roundDir = maneuver?.roundDir ?: base?.roundDir ?: RoundDir.UNKNOWN,
             exitNumber = maneuver?.exitNumber ?: base?.exitNumber,
