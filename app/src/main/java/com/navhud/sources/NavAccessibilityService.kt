@@ -331,6 +331,11 @@ class NavAccessibilityService : AccessibilityService() {
 
         val uniqueLines = lines.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         Monitor.updateVisualHints(uniqueLines)
+        if (packageName != "com.google.android.apps.maps") {
+            TextAnalyzer.extractRoadNameFromBanner(uniqueLines)?.let {
+                Monitor.roadName = it
+            }
+        }
         val parsed = if (packageName == "com.google.android.apps.maps") {
             TextAnalyzer.analyze(uniqueLines)
         } else {
