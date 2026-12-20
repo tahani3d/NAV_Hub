@@ -4,7 +4,8 @@ import kotlin.math.min
 
 /** Pure helpers (no Android dependencies) so they can be unit-tested. */
 object FlashClock {
-    fun isOn(ms: Long): Boolean = (ms * 2) % 1000 < 650
+    // Three cycles per second with an exact 50 percent duty cycle.
+    fun isOn(ms: Long): Boolean = ((ms * 3L) % 1000L) < 500L
 }
 
 object HazardFlashClock {
