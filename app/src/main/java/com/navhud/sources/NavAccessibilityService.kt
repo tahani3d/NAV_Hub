@@ -10,8 +10,6 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
-import android.view.View
-import android.widget.TextView
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.navhud.HudColors
@@ -32,7 +30,6 @@ class NavAccessibilityService : AccessibilityService() {
     private var overlayView: HudView? = null
     private var overlayListener: ((HudFrame) -> Unit)? = null
     private var windowManager: WindowManager? = null
-    private var closeButton: View? = null
 
     private val periodicScan = object : Runnable {
         override fun run() {
@@ -126,7 +123,6 @@ class NavAccessibilityService : AccessibilityService() {
 
             windowManager?.addView(view, params)
             overlayView = view
-            addCloseButton()
             val listener: (HudFrame) -> Unit = { view.frame = it }
             overlayListener = listener
             NavigationCommandManager.addListener(listener)
@@ -136,55 +132,7 @@ class NavAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun addCloseButton() {
-        if (closeButton != null) return
-        try {
-            val button = TextView(this).apply {
-                text = "× خاموش"
-                textSize = 14f
-                setTextColor(android.graphics.Color.WHITE)
-                gravity = Gravity.CENTER
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                setBackgroundColor(0xE6222222.toInt())
-                isClickable = true
-                isFocusable = false
-                setOnClickListener {
-                    Monitor.stopAll(this@NavAccessibilityService)
-                }
-            }
-            val params = WindowManager.LayoutParams(
-                dp(92),
-                dp(46),
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-                PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.END
-                x = dp(8)
-                y = dp(8)
-            }
-            windowManager?.addView(button, params)
-            closeButton = button
-        } catch (e: Exception) {
-            Log.e("NavHUD", "Could not attach HUD close button", e)
-        }
-    }
-
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
-    }
-
-    private fun removeCloseButton() {
-        val button = closeButton ?: return
-        try {
-            windowManager?.removeViewImmediate(button)
-        } catch (_: Exception) {
-        }
-        closeButton = null
-    }
-
     private fun removeNavigationOverlay() {
-        removeCloseButton()
         val listener = overlayListener
         if (listener != null) NavigationCommandManager.removeListener(listener)
         overlayListener = null
@@ -207,7 +155,7 @@ class NavAccessibilityService : AccessibilityService() {
             packageName = try { event.source?.packageName?.toString() } catch (_: Exception) { null }
         }
         if (!KnownNavApps.isNav(packageName)) return
-        if (!Monitor.active || !Monitor.navigationMode) return
+        if (Monitor.manuallyStopped) return
 
         val now = SystemClock.uptimeMillis()
         if (now - lastScan < 45L) return
@@ -223,7 +171,7 @@ class NavAccessibilityService : AccessibilityService() {
     }
 
     private fun scanVisibleNavigationWindows() {
-        if (!Monitor.active || !Monitor.navigationMode) {
+        if (Monitor.manuallyStopped) {
             removeNavigationOverlay()
             return
         }
@@ -303,8 +251,25 @@ class NavAccessibilityService : AccessibilityService() {
     }
 
     private fun activateNavigationMonitoring(packageName: String) {
-        if (!Monitor.active || !Monitor.navigationMode) return
-        Log.d("NavHUD", "Navigation monitoring is user-enabled for " + packageName)
+        if (Monitor.manuallyStopped) return
+        if (!Monitor.active) {
+            Monitor.active = true
+            Monitor.destinationHandled = false
+            NavigationCommandManager.start()
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    startForegroundService(Intent(this, com.navhud.MonitorService::class.java))
+                } else {
+                    startService(Intent(this, com.navhud.MonitorService::class.java))
+                }
+            } catch (e: Exception) {
+                Log.e("NavHUD", "Could not start monitor notification", e)
+            }
+            Log.d("NavHUD", "Navigation detected; monitoring activated for " + packageName)
+        }
+        Monitor.navigationMode = true
+        Prefs.navigationMode = true
+        ensureNavigationOverlay()
     }
 
     private fun addEventText(event: AccessibilityEvent, lines: MutableList<String>) {
