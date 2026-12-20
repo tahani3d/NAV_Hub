@@ -157,6 +157,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         permissionSetupInProgress = false
+        showSpecialPermissionReminder()
     }
 
     private fun openNextPermissionStep() {
