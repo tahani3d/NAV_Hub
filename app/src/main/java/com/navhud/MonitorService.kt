@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.app.PendingIntent
 import android.annotation.SuppressLint
 import android.location.Location
 import android.location.LocationListener
@@ -42,6 +43,12 @@ class MonitorService : Service() {
         startId: Int
     ): Int {
 
+        if (intent?.action == Monitor.ACTION_STOP_HUD) {
+            Monitor.stopAll(this)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         val manager =
             getSystemService(NotificationManager::class.java)
 
@@ -60,6 +67,16 @@ class MonitorService : Service() {
                 .setContentText(getString(R.string.notif_text))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .addAction(
+                    R.drawable.ic_launcher,
+                    "خروج کامل",
+                    PendingIntent.getService(
+                        this,
+                        4102,
+                        Intent(this, MonitorService::class.java).setAction(Monitor.ACTION_STOP_HUD),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                )
                 .build()
 
         val microphoneAvailable =
@@ -83,6 +100,7 @@ class MonitorService : Service() {
             foregroundType
         )
 
+        Monitor.hudForeground = true
         Monitor.active = true
         Monitor.navigationMode = Prefs.navigationMode
         Monitor.hudFullScreen = false
@@ -130,6 +148,7 @@ class MonitorService : Service() {
         voice = null
 
         Monitor.voiceRunning = false
+        Monitor.hudForeground = false
 
         super.onDestroy()
     }
