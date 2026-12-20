@@ -143,11 +143,15 @@ class SettingsActivity : AppCompatActivity() {
         box.addView(header(getString(R.string.sec_status)))
         statusRow(getString(R.string.st_accessibility), {
             getString(if (Perms.accessibilityEnabled(this)) R.string.enabled else R.string.disabled) to Perms.accessibilityEnabled(this)
-        })
+        }, "فعال‌سازی دسترس‌پذیری") {
+            open(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        }
 
         statusRow(getString(R.string.st_notification), {
             getString(if (Perms.listenerEnabled(this)) R.string.enabled else R.string.disabled) to Perms.listenerEnabled(this)
-        })
+        }, "فعال‌سازی اعلان‌ها") {
+            open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        }
 
         statusRow(getString(R.string.st_capture), { getString(R.string.capture_note) to null })
         statusRow(getString(R.string.st_mic), {
