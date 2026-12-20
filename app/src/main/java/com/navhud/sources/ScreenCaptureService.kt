@@ -51,6 +51,7 @@ class ScreenCaptureService : Service() {
     private var lastHash = 0L
     private var lastParsed: Parsed? = null
     @Volatile private var latestPersianLines: List<String> = emptyList()
+    @Volatile private var latestTopBannerLines: List<String> = emptyList()
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -239,6 +240,7 @@ class ScreenCaptureService : Service() {
                 }
                 if (persianLines.isNotEmpty() || topBannerLines.isNotEmpty()) {
                     latestPersianLines = persianLines
+                    latestTopBannerLines = topBannerLines
                     Monitor.updateVisualHints(persianLines + topBannerLines)
                     var persianParsed = analyzeForActiveNavigationApp(persianLines + topBannerLines)
                     if (Monitor.activeNavPkg != null &&
@@ -275,7 +277,7 @@ class ScreenCaptureService : Service() {
                     var p = analyzeForActiveNavigationApp(combinedLines)
                     if (Monitor.activeNavPkg != null &&
                         Monitor.activeNavPkg != "com.google.android.apps.maps") {
-                        val bannerParsed = TextAnalyzer.analyzeForOtherApps(latestPersianLines)
+                        val bannerParsed = TextAnalyzer.analyzeForOtherApps(latestTopBannerLines)
                         val visualArrow = detectTopBannerArrow(bmp)
                         if (bannerParsed != null || visualArrow != null) {
                             val base = p ?: Parsed()
