@@ -51,8 +51,8 @@ class HudView(context: Context) : View(context) {
             )))
         }
         c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), contrastPaint)
-        // Keep the standalone HUD black; navigation overlay must remain transparent.
-        if (!navigationMode) c.drawColor(Color.BLACK)
+        // The HUD uses a black background in both standalone and overlay modes.
+        c.drawColor(Color.BLACK)
 
         val now = SystemClock.uptimeMillis()
         val hazard = currentHazardState(now)
