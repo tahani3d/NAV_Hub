@@ -101,12 +101,6 @@ class SettingsActivity : AppCompatActivity() {
         drawSwatches(); refreshers.add { drawSwatches() }
         box.addView(hs)
 
-        switchRow(getString(R.string.s_distance), { Prefs.showDistance }) { Prefs.showDistance = it }
-        switchRow(getString(R.string.s_speed), { Prefs.showSpeed }) {
-            Prefs.showSpeed = it
-            if (it && !Perms.locationGranted(this)) permLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-        switchRow(getString(R.string.s_exit), { Prefs.showExit }) { Prefs.showExit = it }
         switchRow(getString(R.string.s_rotate), { Prefs.autoRotate }) { Prefs.autoRotate = it }
 
         box.addView(label(getString(R.string.s_language), 16f).apply { setPadding(0, dp(12), 0, 0) })
@@ -117,11 +111,6 @@ class SettingsActivity : AppCompatActivity() {
 
         // ---- sources ----
         box.addView(header(getString(R.string.sec_sources)))
-        switchRow(getString(R.string.s_ocr), { Prefs.ocrEnabled }) { Prefs.ocrEnabled = it }
-        switchRow(getString(R.string.s_voice), { Prefs.voiceEnabled }) {
-            Prefs.voiceEnabled = it
-            if (it && !Perms.micGranted(this)) permLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
         box.addView(label(getString(R.string.s_voice_lang), 16f).apply { setPadding(0, dp(8), 0, 0) })
         val names = voiceNames.toMutableList().also { it[0] = getString(R.string.voice_auto) }
         box.addView(spinner(names, voiceTags.indexOf(Prefs.voiceLang).coerceAtLeast(0)) { Prefs.voiceLang = voiceTags[it] })
