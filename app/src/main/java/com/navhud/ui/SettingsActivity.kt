@@ -143,20 +143,20 @@ class SettingsActivity : AppCompatActivity() {
         box.addView(header(getString(R.string.sec_status)))
         statusRow(getString(R.string.st_accessibility), {
             getString(if (Perms.accessibilityEnabled(this)) R.string.enabled else R.string.disabled) to Perms.accessibilityEnabled(this)
-        }, getString(R.string.btn_open)) { open(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+
         statusRow(getString(R.string.st_notification), {
             getString(if (Perms.listenerEnabled(this)) R.string.enabled else R.string.disabled) to Perms.listenerEnabled(this)
-        }, getString(R.string.btn_open)) { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
+
         statusRow(getString(R.string.st_capture), { getString(R.string.capture_note) to null })
         statusRow(getString(R.string.st_mic), {
             getString(if (Perms.micGranted(this)) R.string.granted else R.string.not_granted) to Perms.micGranted(this)
-        }, getString(R.string.btn_grant)) { permLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+
         statusRow(getString(R.string.st_postnotif), {
             getString(if (Perms.postNotifGranted(this)) R.string.granted else R.string.not_granted) to Perms.postNotifGranted(this)
-        }, getString(R.string.btn_grant)) { if (Build.VERSION.SDK_INT >= 33) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+
         statusRow(getString(R.string.st_location), {
             getString(if (Perms.locationGranted(this)) R.string.granted else R.string.not_granted) to Perms.locationGranted(this)
-        }, getString(R.string.btn_grant)) { permLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) }
+
         statusRow(getString(R.string.st_brightness), { getString(R.string.brightness_note) to true })
         statusRow(getString(R.string.st_service), {
             getString(if (Monitor.active) R.string.running else R.string.stopped) to Monitor.active
@@ -164,11 +164,8 @@ class SettingsActivity : AppCompatActivity() {
         statusRow(getString(R.string.st_battery), {
             val ok = Perms.batteryUnrestricted(this)
             getString(if (ok) R.string.unrestricted else R.string.optimized) to ok
-        }, getString(R.string.btn_open)) { open(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }
-        statusRow(getString(R.string.st_restricted), { getString(R.string.restricted_note) to null },
-            getString(R.string.btn_open)) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        }
+
+        statusRow(getString(R.string.st_restricted), { getString(R.string.restricted_note) to null })
 
         // ---- HUD display tuning ----
         box.addView(header("تنظیم تصویر HUD"))
