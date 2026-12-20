@@ -126,11 +126,13 @@ object PhraseDictionary {
     }
 
     private fun firstSide(t: String): RoundDir? {
-        val l = LEFT.find(t)?.range?.first ?: Int.MAX_VALUE
-        val r = RIGHT.find(t)?.range?.first ?: Int.MAX_VALUE
+        val leftMatches = LEFT.findAll(t).toList()
+        val rightMatches = RIGHT.findAll(t).toList()
+        val left = leftMatches.lastOrNull()?.range?.first ?: Int.MIN_VALUE
+        val right = rightMatches.lastOrNull()?.range?.first ?: Int.MIN_VALUE
         return when {
-            l == Int.MAX_VALUE && r == Int.MAX_VALUE -> null
-            l < r -> RoundDir.LEFT
+            left == Int.MIN_VALUE && right == Int.MIN_VALUE -> null
+            left > right -> RoundDir.LEFT
             else -> RoundDir.RIGHT
         }
     }
