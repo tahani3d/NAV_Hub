@@ -108,7 +108,7 @@ class NavAccessibilityService : AccessibilityService() {
             }
 
             val overlayHeight = (resources.displayMetrics.heightPixels * 0.55f).toInt()
-                .coerceAtLeast(dp(220))
+                .coerceAtLeast((resources.displayMetrics.density * 220.0f).toInt())
                 .coerceAtMost(resources.displayMetrics.heightPixels)
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
