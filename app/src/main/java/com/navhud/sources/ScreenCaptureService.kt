@@ -259,13 +259,6 @@ class ScreenCaptureService : Service() {
                     latestPersianLines = persianLines
                     latestTopBannerLines = topBannerLines
                     Monitor.updateVisualHints(persianLines + topBannerLines)
-                    if (Monitor.activeNavPkg != null &&
-                        Monitor.activeNavPkg != "com.google.android.apps.maps" &&
-                        TextAnalyzer.extractRoadNameForOtherApps(persianLines + topBannerLines).isNullOrBlank()) {
-                        TextAnalyzer.extractRoadNameFromBanner(topBannerLines)?.let {
-                            Monitor.roadName = it
-                        }
-                    }
                     var persianParsed = analyzeForActiveNavigationApp(persianLines + topBannerLines)
                     if (Monitor.activeNavPkg != null &&
                         Monitor.activeNavPkg != "com.google.android.apps.maps") {
