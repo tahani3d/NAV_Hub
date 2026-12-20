@@ -24,11 +24,42 @@ import com.navhud.sources.ScreenCaptureService
 class MainActivity : AppCompatActivity() {
 
     private var pendingNavigationMode = false
+    private var permissionSetupInProgress = false
+    private var permissionSettingsStep = 0
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
         continueStartMode()
+    }
+
+    private val setupPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (permissionSetupInProgress) {
+            if (granted) continuePermissionSetup() else {
+                permissionSetupInProgress = false
+                Toast.makeText(this, "برای تکمیل راه‌اندازی، دسترسی ردشده را بعداً فعال کنید.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private val setupSettingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (!permissionSetupInProgress) return@registerForActivityResult
+        val enabled = when (permissionSettingsStep) {
+            1 -> Perms.accessibilityEnabled(this)
+            2 -> Perms.listenerEnabled(this)
+            else -> true
+        }
+        if (!enabled) {
+            permissionSetupInProgress = false
+            Toast.makeText(this, "این دسترسی هنوز فعال نشده است. می‌توانید از راهنمای دستی استفاده کنید.", Toast.LENGTH_LONG).show()
+        } else {
+            permissionSettingsStep = 0
+            continuePermissionSetup()
+        }
     }
 
     private val captureLauncher = registerForActivityResult(
@@ -92,7 +123,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         val setupButton = android.widget.Button(this).apply {
-            text = "راهنمای فعال‌سازی دسترسی‌ها"
+            text = "راهنمای دستی تنظیمات ویژه"
             textSize = 16f
             setTextColor(Color.WHITE)
             setBackgroundColor(0xFF245A80.toInt())
@@ -101,6 +132,46 @@ class MainActivity : AppCompatActivity() {
         root.addView(setupButton, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(8) })
 
         setContentView(root)
+        startPermissionSetup()
+    }
+
+    private fun startPermissionSetup() {
+        if (permissionSetupInProgress) return
+        permissionSetupInProgress = true
+        continuePermissionSetup()
+    }
+
+    private fun continuePermissionSetup() {
+        if (!permissionSetupInProgress || isFinishing) return
+
+        if (!Perms.accessibilityEnabled(this)) {
+            permissionSettingsStep = 1
+            setupSettingsLauncher.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+
+        if (!Perms.listenerEnabled(this)) {
+            permissionSettingsStep = 2
+            setupSettingsLauncher.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            return
+        }
+
+        if (!Perms.locationGranted(this)) {
+            setupPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            return
+        }
+
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !Perms.postNotifGranted(this)) {
+            setupPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+
+        if (Prefs.voiceEnabled && !Perms.micGranted(this)) {
+            setupPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+
+        permissionSetupInProgress = false
     }
 
     private fun openNextPermissionStep() {
