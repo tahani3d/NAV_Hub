@@ -196,7 +196,13 @@ class ScreenCaptureService : Service() {
         val img = rd.acquireLatestImage() ?: return
         try {
             val now = SystemClock.uptimeMillis()
-            if (!Monitor.active || Monitor.hudFullScreen || now - lastOcr < 250 || busy.get()) return
+            if (!Monitor.active || now - lastOcr < 250 || busy.get()) return
+
+            if (!Monitor.navigationMode) {
+                lastParsed = null
+                latestPersianLines = emptyList()
+                latestTopBannerLines = emptyList()
+            }
 
             val plane = img.planes[0]
             val rowPad = plane.rowStride - plane.pixelStride * img.width
@@ -239,7 +245,7 @@ class ScreenCaptureService : Service() {
             val captureTs = System.currentTimeMillis()
             lastOcr = now
             if (hash == lastHash) {
-                lastParsed?.let { submit(it, captureTs, true) }
+                if (Monitor.navigationMode) lastParsed?.let { submit(it, captureTs, true) }
                 bmp.recycle()
                 return
             }
@@ -305,7 +311,7 @@ class ScreenCaptureService : Service() {
                             )
                         }
                     }
-                    if (p != null) {
+                    if (p != null && Monitor.navigationMode) {
                         if (p.status == NavStatus.ENDED) {
                             Monitor.onDestinationReached(this)
                         } else if (p.status == NavStatus.APP_CLOSED) {
