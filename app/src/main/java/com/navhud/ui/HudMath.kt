@@ -30,15 +30,15 @@ object ArrowLayout {
         info: Boolean,
         navigationMode: Boolean = false
     ): Placement {
-        val areaW = viewW * if (navigationMode) 0.96f else 0.84f
-        val areaH = viewH * if (navigationMode) 0.80f else 0.70f
+        val areaW = viewW * if (navigationMode) 0.985f else 0.97f
+        val areaH = viewH * if (navigationMode) 0.86f else 0.84f
         val baseScale = min(areaW / boundsW, areaH / boundsH)
         val scale = if (navigationMode) {
-            min(baseScale * 1.10f, min(viewW * 0.94f / boundsW, viewH * 0.72f / boundsH))
+            min(baseScale * 1.12f, min(viewW * 0.97f / boundsW, viewH * 0.84f / boundsH))
         } else {
-            baseScale * 0.90f
+            min(baseScale * 1.08f, min(viewW * 0.96f / boundsW, viewH * 0.82f / boundsH))
         }
-        val centerY = viewH * if (navigationMode) 0.38f else 0.405f
+        val centerY = viewH * if (navigationMode) 0.40f else 0.43f
         return Placement(scale, viewW / 2f, centerY)
     }
 
