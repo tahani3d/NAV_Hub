@@ -261,9 +261,9 @@ class ScreenCaptureService : Service() {
                 } else {
                     emptyList()
                 }
+                latestPersianLines = persianLines
+                latestTopBannerLines = topBannerLines
                 if (persianLines.isNotEmpty() || topBannerLines.isNotEmpty()) {
-                    latestPersianLines = persianLines
-                    latestTopBannerLines = topBannerLines
                     Monitor.updateVisualHints(persianLines + topBannerLines)
                     var persianParsed = analyzeForActiveNavigationApp(persianLines + topBannerLines)
                     if (Monitor.activeNavPkg != null &&
