@@ -14,7 +14,12 @@ class HudView(context: Context) : View(context) {
     var frame: HudFrame = HudFrame.BLANK
         set(v) { field = v; invalidate() }
     var arrowColor: Int = HudColors.ALL[0]
-        set(v) { field = v; arrowPaint.color = v; invalidate() }
+        set(v) {
+            field = v
+            arrowPaint.color = v
+            arrowGlowPaint.color = v
+            invalidate()
+        }
     var contrastPercent: Int = 100
         set(value) { field = value.coerceIn(50, 150); invalidate() }
     var mirror = false
@@ -27,6 +32,14 @@ class HudView(context: Context) : View(context) {
     var speedKmh: Int? = null
         set(v) { field = v; invalidate() }
 
+    private val arrowGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = ArrowShapes.STROKE * 2.8f
+        color = arrowColor
+        alpha = 105
+    }
     private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -94,6 +107,7 @@ class HudView(context: Context) : View(context) {
                     placement.cy - placement.scale * shape.bounds.centerY()
                 )
                 c.scale(placement.scale, placement.scale)
+                c.drawPath(shape.path, arrowGlowPaint)
                 c.drawPath(shape.path, arrowPaint)
                 val n = f.exitNumber
                 val ring = shape.ringCenter
@@ -182,16 +196,16 @@ class HudView(context: Context) : View(context) {
         textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         textPaint.color = Color.rgb(255, 165, 35)
 
-        var size = minOf(width, height) * 0.065f
+        var size = minOf(width, height) * 0.095f
         textPaint.textSize = size
         val display = label.take(48)
         val maxWidth = width * 0.86f
-        while (textPaint.measureText(display) > maxWidth && size > minOf(width, height) * 0.040f) {
+        while (textPaint.measureText(display) > maxWidth && size > minOf(width, height) * 0.065f) {
             size *= 0.92f
             textPaint.textSize = size
         }
 
-        val y = height * 0.90f
+        val y = height * 0.94f
         val textWidth = textPaint.measureText(display)
         val padX = size * 0.30f
         val padY = size * 0.22f
