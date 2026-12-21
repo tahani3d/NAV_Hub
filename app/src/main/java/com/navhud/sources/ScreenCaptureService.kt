@@ -329,7 +329,12 @@ class ScreenCaptureService : Service() {
                 latestTopBannerLines = topBannerLines
                 if (persianLines.isNotEmpty() || topBannerLines.isNotEmpty()) {
                     Monitor.updateVisualHints(persianLines + topBannerLines)
-                    var persianParsed = analyzeForActiveNavigationApp(persianLines + topBannerLines)
+                    val isGoogleMaps = Monitor.activeNavPkg == "com.google.android.apps.maps"
+                    var persianParsed = if (isGoogleMaps) {
+                        analyzeForActiveNavigationApp(persianLines + topBannerLines)
+                    } else {
+                        TextAnalyzer.analyzeForOtherApps(topBannerLines)
+                    }
                     if (Monitor.activeNavPkg != null &&
                         Monitor.activeNavPkg != "com.google.android.apps.maps") {
                         val bannerParsed = TextAnalyzer.analyzeForOtherApps(topBannerLines)
@@ -364,7 +369,8 @@ class ScreenCaptureService : Service() {
             recognizer!!.process(InputImage.fromBitmap(bmp, 0))
                 .addOnSuccessListener { t ->
                     val lines = t.textBlocks.flatMap { b -> b.lines.map { it.text } }
-                    val combinedLines = lines + latestPersianLines
+                    val isGoogleMaps = Monitor.activeNavPkg == "com.google.android.apps.maps"
+                    val combinedLines = if (isGoogleMaps) lines + latestPersianLines else latestTopBannerLines
                     Monitor.updateVisualHints(combinedLines)
                     var p = analyzeForActiveNavigationApp(combinedLines)
                     if (Monitor.activeNavPkg != null &&
