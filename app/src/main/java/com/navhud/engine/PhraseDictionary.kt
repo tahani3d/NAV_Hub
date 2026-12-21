@@ -307,27 +307,30 @@ object TextAnalyzer {
         return null
     }
 
+    /**
+     * Banner road names must contain an explicit road-type label.
+     * Never promote arbitrary OCR text into the HUD road label.
+     */
     fun extractRoadNameFromBanner(lines: List<String>): String? {
-        val ignored = listOf(
-            "مسیریابی", "راهنمای مسیر", "ادامه دهید", "مستقیم", "به چپ",
-            "به راست", "بپیچید", "دوربرگردان", "خروجی", "به مقصد",
-            "در حال", "بعد از", "کیلومتر", "متر", "سرعت", "ترافیک",
-            "محدودیت", "رسیدید", "رسیده اید", "شروع کنید", "نقشه", "نشان", "بلد", "جستجو", "منو", "موقعیت"
-        )
-        val candidates = lines.map { it.trim().trim(',', '.', '،', '؛', ':') }
-            .filter { it.length in 4..55 }
-            .filter { line -> line.any { it in 'ا'..'ی' || it in 'ء'..'ئ' } }
-            .filter { line -> line.none { it.isDigit() } }
-            .filter { line ->
-                val normalized = PhraseDictionary.normalize(line)
-                ignored.none { normalized.contains(PhraseDictionary.normalize(it)) }
+        for (raw in lines) {
+            val line = raw.trim().trim(',', '.', '،', '؛', ':')
+            if (line.isEmpty()) continue
+
+            val match = persianRoadPattern.find(line)
+            if (match != null) {
+                val road = match.groupValues.getOrNull(1)
+                    ?.replace(commandNoise, "")
+                    ?.trim()
+                    ?.trim(',', '.', '،', '؛', ':')
+                if (!road.isNullOrBlank() && road.length in 5..48) {
+                    return road
+                }
             }
-            .filter { line ->
-                val words = line.split(Regex("\\s+")).filter { it.isNotBlank() }
-                words.size >= 2 || line.length >= 6
-            }
-            .distinct()
-        return candidates.maxByOrNull { it.length }
+
+            val route = routeNumberPattern.find(line)?.groupValues?.getOrNull(1)?.trim()
+            if (!route.isNullOrBlank()) return route
+        }
+        return null
     }
 
     fun analyzeForOtherApps(lines: List<String>): Parsed? {
