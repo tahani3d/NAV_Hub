@@ -269,15 +269,17 @@ class ScreenCaptureService : Service() {
                     if (Monitor.activeNavPkg != null &&
                         Monitor.activeNavPkg != "com.google.android.apps.maps") {
                         val bannerParsed = TextAnalyzer.analyzeForOtherApps(topBannerLines)
-                        val visualArrow = detectTopBannerArrow(bmp)
-                        if (bannerParsed != null || visualArrow != null) {
+                        if (bannerParsed != null) {
                             val base = persianParsed ?: Parsed()
                             persianParsed = base.copy(
-                                command = visualArrow ?: bannerParsed?.command ?: base.command,
-                                distanceM = bannerParsed?.distanceM ?: base.distanceM,
-                                confidence = if (visualArrow != null) 0.76f else bannerParsed?.confidence ?: base.confidence
+                                command = bannerParsed.command ?: base.command,
+                                distanceM = bannerParsed.distanceM ?: base.distanceM,
+                                roadName = bannerParsed.roadName ?: base.roadName,
+                                confidence = if (bannerParsed.command != null) bannerParsed.confidence else base.confidence
                             )
                         }
+                        val bannerRoad = TextAnalyzer.extractRoadNameFromBanner(topBannerLines)
+                        if (!bannerRoad.isNullOrBlank()) Monitor.roadName = bannerRoad
                     }
                     if (persianParsed != null) {
                         if (persianParsed.status == NavStatus.ENDED) {
@@ -301,15 +303,17 @@ class ScreenCaptureService : Service() {
                     if (Monitor.activeNavPkg != null &&
                         Monitor.activeNavPkg != "com.google.android.apps.maps") {
                         val bannerParsed = TextAnalyzer.analyzeForOtherApps(latestTopBannerLines)
-                        val visualArrow = detectTopBannerArrow(bmp)
-                        if (bannerParsed != null || visualArrow != null) {
+                        if (bannerParsed != null) {
                             val base = p ?: Parsed()
                             p = base.copy(
-                                command = visualArrow ?: bannerParsed?.command ?: base.command,
-                                distanceM = bannerParsed?.distanceM ?: base.distanceM,
-                                confidence = if (visualArrow != null) 0.76f else bannerParsed?.confidence ?: base.confidence
+                                command = bannerParsed.command ?: base.command,
+                                distanceM = bannerParsed.distanceM ?: base.distanceM,
+                                roadName = bannerParsed.roadName ?: base.roadName,
+                                confidence = if (bannerParsed.command != null) bannerParsed.confidence else base.confidence
                             )
                         }
+                        val bannerRoad = TextAnalyzer.extractRoadNameFromBanner(latestTopBannerLines)
+                        if (!bannerRoad.isNullOrBlank()) Monitor.roadName = bannerRoad
                     }
                     if (p != null && Monitor.navigationMode) {
                         if (p.status == NavStatus.ENDED) {
