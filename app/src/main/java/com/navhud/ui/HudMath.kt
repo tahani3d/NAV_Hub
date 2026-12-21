@@ -38,7 +38,12 @@ object ArrowLayout {
         } else {
             min(baseScale * 1.08f, min(viewW * 0.96f / boundsW, viewH * 0.82f / boundsH))
         }
-        val centerY = viewH * if (navigationMode) 0.40f else 0.43f
+        val desiredCenterY = viewH * if (navigationMode) 0.43f else 0.43f
+        val halfArrowHeight = boundsH * scale / 2f
+        val centerY = desiredCenterY.coerceIn(
+            halfArrowHeight,
+            (viewH - halfArrowHeight).coerceAtLeast(halfArrowHeight)
+        )
         return Placement(scale, viewW / 2f, centerY)
     }
 
