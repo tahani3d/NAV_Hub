@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - master
+      - rewrite-live-mirror
   workflow_dispatch:
 
 jobs:
