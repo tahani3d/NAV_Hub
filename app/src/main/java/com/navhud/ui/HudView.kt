@@ -170,23 +170,30 @@ class HudView(context: Context) : View(context) {
     }
 
     private fun drawRoadName(c: Canvas, roadName: String?) {
-        val label = roadName?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val label = roadName?.trim()?.takeIf { value ->
+            value.length in 5..48 &&
+                (Regex("(خیابان|بلوار|بزرگراه|اتوبان|جاده|کوچه|آزادراه|میدان|کمربندی)\\s+").containsMatchIn(value) ||
+                    Regex("(?i)^[ABLKSM]\\s?\\d{1,4}$").matches(value))
+        } ?: return
+
         textPaint.reset()
         textPaint.isAntiAlias = true
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+        textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         textPaint.color = Color.rgb(255, 165, 35)
-        var size = minOf(width, height) * if (navigationMode) 0.156f else 0.150f
+
+        var size = minOf(width, height) * 0.065f
         textPaint.textSize = size
-        val display = label.take(42)
-        val maxWidth = width * 0.90f
-        while (textPaint.measureText(display) > maxWidth && size > minOf(width, height) * 0.084f) {
+        val display = label.take(48)
+        val maxWidth = width * 0.86f
+        while (textPaint.measureText(display) > maxWidth && size > minOf(width, height) * 0.040f) {
             size *= 0.92f
             textPaint.textSize = size
         }
-        val y = height * if (navigationMode) 0.84f else 0.80f
+
+        val y = height * 0.90f
         val textWidth = textPaint.measureText(display)
-        val padX = size * 0.20f
+        val padX = size * 0.30f
         val padY = size * 0.22f
         val box = RectF(
             width / 2f - textWidth / 2f - padX,
@@ -197,7 +204,7 @@ class HudView(context: Context) : View(context) {
         signPaint.reset()
         signPaint.isAntiAlias = true
         signPaint.style = Paint.Style.FILL
-        signPaint.color = 0xE6000000.toInt()
+        signPaint.color = 0xD9000000.toInt()
         c.drawRoundRect(box, size * 0.18f, size * 0.18f, signPaint)
         c.drawText(display, width / 2f, y, textPaint)
     }
