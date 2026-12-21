@@ -263,11 +263,10 @@ class NavigationEngine(
             pending = null
         }
 
-        // Keep Balad and Neshan maneuvers until a new instruction or an explicit stop.
-        // Google Maps remains protected by a short stale-data timeout.
+        // Every navigation source must refresh a maneuver while its instruction is visible.
+        // This prevents an old Balad or Neshan arrow from remaining on screen after guidance ends.
         val current = cur
-        val isGoogleMaps = current?.sourceApp == "com.google.android.apps.maps"
-        if (current != null && isGoogleMaps && now - current.lastRefresh > cfg.steadyExpiryMs) {
+        if (current != null && now - current.lastRefresh > cfg.steadyExpiryMs) {
             cur = null
             pending = null
             holdUntil = 0L
