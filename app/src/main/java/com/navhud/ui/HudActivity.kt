@@ -80,12 +80,7 @@ class HudActivity : AppCompatActivity() {
         }
 
 
-        requestedOrientation =
-            if (Prefs.autoRotate) {
-                ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-            } else {
-                ActivityInfo.SCREEN_ORIENTATION_LOCKED
-            }
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
 
         ContextCompat.registerReceiver(
             this,
@@ -126,8 +121,8 @@ class HudActivity : AppCompatActivity() {
         hud.showDistance = Prefs.showDistance
         hud.showSpeed = Prefs.showSpeed
         hud.showExit = Prefs.showExit
-        hud.contrastPercent = Prefs.hudContrast
-        window.attributes = window.attributes.also { it.screenBrightness = Prefs.hudBrightness / 100f }
+        hud.contrastPercent = 150
+        window.attributes = window.attributes.also { it.screenBrightness = 1.0f }
 
         Monitor.hudForeground = true
         Monitor.hudFullScreen = !isInMultiWindowMode
