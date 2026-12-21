@@ -181,6 +181,7 @@ class ScreenCaptureService : Service() {
         val queue = IntArray(mask.size)
         var bestStart = -1
         var bestCount = 0
+        var bestIndices = IntArray(0)
         var bestMinX = 0
         var bestMaxX = 0
         var bestMinY = 0
@@ -224,6 +225,7 @@ class ScreenCaptureService : Service() {
                 componentHeight >= 7 && componentWidth.toFloat() / componentHeight.toFloat() in 0.45f..2.8f) {
                 bestStart = startIndex
                 bestCount = tail
+                bestIndices = queue.copyOf(tail)
                 bestMinX = minX
                 bestMaxX = maxX
                 bestMinY = minY
@@ -235,11 +237,9 @@ class ScreenCaptureService : Service() {
         var edgeX = 0L
         var edgeCount = 0
         val edgeBand = ((bestMaxY - bestMinY + 1) * 0.28f).toInt().coerceAtLeast(1)
-        for (index in mask.indices) {
-            if (!mask[index]) continue
+        for (index in bestIndices) {
             val x = index % cols
             val y = index / cols
-            if (x < bestMinX || x > bestMaxX || y < bestMinY || y > bestMaxY) continue
             if (y <= bestMinY + edgeBand || y >= bestMaxY - edgeBand) {
                 edgeX += x.toLong()
                 edgeCount++
