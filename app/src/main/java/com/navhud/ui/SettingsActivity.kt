@@ -101,8 +101,6 @@ class SettingsActivity : AppCompatActivity() {
         drawSwatches(); refreshers.add { drawSwatches() }
         box.addView(hs)
 
-        switchRow(getString(R.string.s_rotate), { Prefs.autoRotate }) { Prefs.autoRotate = it }
-
         box.addView(label(getString(R.string.s_language), 16f).apply { setPadding(0, dp(12), 0, 0) })
         box.addView(spinner(listOf("فارسی", "English"), if (Prefs.appLang == "fa") 0 else 1) {
             Prefs.appLang = if (it == 0) "fa" else "en"
