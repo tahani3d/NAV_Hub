@@ -158,36 +158,100 @@ class ScreenCaptureService : Service() {
     private fun detectTopBannerArrow(bitmap: Bitmap): Command? {
         val left = (bitmap.width * 0.78f).toInt().coerceIn(0, bitmap.width - 1)
         val right = (bitmap.width * 0.995f).toInt().coerceIn(left + 1, bitmap.width)
-        val top = (bitmap.height * 0.015f).toInt()
+        val top = (bitmap.height * 0.015f).toInt().coerceIn(0, bitmap.height - 1)
         val bottom = (bitmap.height * 0.17f).toInt().coerceIn(top + 1, bitmap.height)
-        val mid = left + (right - left) / 2
-        var leftBright = 0
-        var rightBright = 0
-        val stepX = ((right - left) / 100).coerceAtLeast(1)
-        val stepY = ((bottom - top) / 70).coerceAtLeast(1)
-        var y = top
-        while (y < bottom) {
-            var x = left
-            while (x < right) {
-                val color = bitmap.getPixel(x, y)
+        val cols = 120
+        val rows = 48
+        val mask = BooleanArray(cols * rows)
+        for (gy in 0 until rows) {
+            val py = top + ((bottom - top - 1) * gy / rows)
+            for (gx in 0 until cols) {
+                val px = left + ((right - left - 1) * gx / cols)
+                val color = bitmap.getPixel(px, py)
                 val red = android.graphics.Color.red(color)
                 val green = android.graphics.Color.green(color)
                 val blue = android.graphics.Color.blue(color)
-                if (red > 185 && green > 185 && blue > 185 &&
-                    kotlin.math.abs(red - green) < 55 &&
-                    kotlin.math.abs(green - blue) < 55) {
-                    if (x < mid) leftBright++ else rightBright++
-                }
-                x += stepX
+                mask[gy * cols + gx] = red > 175 && green > 175 && blue > 175 &&
+                    kotlin.math.abs(red - green) < 65 &&
+                    kotlin.math.abs(green - blue) < 65
             }
-            y += stepY
         }
-        val total = leftBright + rightBright
-        if (total < 18) return null
-        val ratio = leftBright.toFloat() / rightBright.coerceAtLeast(1).toFloat()
+
+        val visited = BooleanArray(mask.size)
+        val queue = IntArray(mask.size)
+        var bestStart = -1
+        var bestCount = 0
+        var bestMinX = 0
+        var bestMaxX = 0
+        var bestMinY = 0
+        var bestMaxY = 0
+
+        for (startIndex in mask.indices) {
+            if (!mask[startIndex] || visited[startIndex]) continue
+            var head = 0
+            var tail = 0
+            queue[tail++] = startIndex
+            visited[startIndex] = true
+            var minX = cols
+            var maxX = -1
+            var minY = rows
+            var maxY = -1
+            while (head < tail) {
+                val index = queue[head++]
+                val x = index % cols
+                val y = index / cols
+                minX = minOf(minX, x)
+                maxX = maxOf(maxX, x)
+                minY = minOf(minY, y)
+                maxY = maxOf(maxY, y)
+                for (dy in -1..1) {
+                    for (dx in -1..1) {
+                        if (dx == 0 && dy == 0) continue
+                        val nx = x + dx
+                        val ny = y + dy
+                        if (nx !in 0 until cols || ny !in 0 until rows) continue
+                        val next = ny * cols + nx
+                        if (mask[next] && !visited[next]) {
+                            visited[next] = true
+                            queue[tail++] = next
+                        }
+                    }
+                }
+            }
+            val componentWidth = maxX - minX + 1
+            val componentHeight = maxY - minY + 1
+            if (tail > bestCount && tail >= 16 && componentWidth >= 7 &&
+                componentHeight >= 7 && componentWidth.toFloat() / componentHeight.toFloat() in 0.45f..2.8f) {
+                bestStart = startIndex
+                bestCount = tail
+                bestMinX = minX
+                bestMaxX = maxX
+                bestMinY = minY
+                bestMaxY = maxY
+            }
+        }
+
+        if (bestStart < 0) return null
+        var edgeX = 0L
+        var edgeCount = 0
+        val edgeBand = ((bestMaxY - bestMinY + 1) * 0.28f).toInt().coerceAtLeast(1)
+        for (index in mask.indices) {
+            if (!mask[index]) continue
+            val x = index % cols
+            val y = index / cols
+            if (x < bestMinX || x > bestMaxX || y < bestMinY || y > bestMaxY) continue
+            if (y <= bestMinY + edgeBand || y >= bestMaxY - edgeBand) {
+                edgeX += x.toLong()
+                edgeCount++
+            }
+        }
+        if (edgeCount < 5) return null
+        val center = (bestMinX + bestMaxX) / 2f
+        val edgeCenter = edgeX.toFloat() / edgeCount.toFloat()
+        val threshold = (bestMaxX - bestMinX + 1) * 0.075f
         return when {
-            ratio > 1.18f -> Command.LEFT
-            ratio < 0.847f -> Command.RIGHT
+            edgeCenter > center + threshold -> Command.RIGHT
+            edgeCenter < center - threshold -> Command.LEFT
             else -> null
         }
     }
@@ -269,13 +333,16 @@ class ScreenCaptureService : Service() {
                     if (Monitor.activeNavPkg != null &&
                         Monitor.activeNavPkg != "com.google.android.apps.maps") {
                         val bannerParsed = TextAnalyzer.analyzeForOtherApps(topBannerLines)
-                        if (bannerParsed != null) {
+                        val hasRouteEvidence = bannerParsed?.distanceM != null ||
+                            bannerParsed?.command != null || persianParsed?.distanceM != null
+                        val visualArrow = if (hasRouteEvidence) detectTopBannerArrow(bmp) else null
+                        if (bannerParsed != null || visualArrow != null) {
                             val base = persianParsed ?: Parsed()
                             persianParsed = base.copy(
-                                command = bannerParsed.command ?: base.command,
-                                distanceM = bannerParsed.distanceM ?: base.distanceM,
-                                roadName = bannerParsed.roadName ?: base.roadName,
-                                confidence = if (bannerParsed.command != null) bannerParsed.confidence else base.confidence
+                                command = visualArrow ?: bannerParsed?.command ?: base.command,
+                                distanceM = bannerParsed?.distanceM ?: base.distanceM,
+                                roadName = bannerParsed?.roadName ?: base.roadName,
+                                confidence = if (visualArrow != null) 0.70f else bannerParsed?.confidence ?: base.confidence
                             )
                         }
                         val bannerRoad = TextAnalyzer.extractRoadNameFromBanner(topBannerLines)
@@ -303,13 +370,16 @@ class ScreenCaptureService : Service() {
                     if (Monitor.activeNavPkg != null &&
                         Monitor.activeNavPkg != "com.google.android.apps.maps") {
                         val bannerParsed = TextAnalyzer.analyzeForOtherApps(latestTopBannerLines)
-                        if (bannerParsed != null) {
+                        val hasRouteEvidence = bannerParsed?.distanceM != null ||
+                            bannerParsed?.command != null || p?.distanceM != null
+                        val visualArrow = if (hasRouteEvidence) detectTopBannerArrow(bmp) else null
+                        if (bannerParsed != null || visualArrow != null) {
                             val base = p ?: Parsed()
                             p = base.copy(
-                                command = bannerParsed.command ?: base.command,
-                                distanceM = bannerParsed.distanceM ?: base.distanceM,
-                                roadName = bannerParsed.roadName ?: base.roadName,
-                                confidence = if (bannerParsed.command != null) bannerParsed.confidence else base.confidence
+                                command = visualArrow ?: bannerParsed?.command ?: base.command,
+                                distanceM = bannerParsed?.distanceM ?: base.distanceM,
+                                roadName = bannerParsed?.roadName ?: base.roadName,
+                                confidence = if (visualArrow != null) 0.70f else bannerParsed?.confidence ?: base.confidence
                             )
                         }
                         val bannerRoad = TextAnalyzer.extractRoadNameFromBanner(latestTopBannerLines)
